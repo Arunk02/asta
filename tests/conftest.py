@@ -31,6 +31,8 @@ OFF_IN_TESTS = ("ASTA_CI_AUTOFIX", "ASTA_CI_PREFETCH", "ASTA_CLI_MCP", "TEAMS_BR
                 "ASTA_PLAN_VISUAL")
 for _name in OFF_IN_TESTS:
     os.environ[_name] = "0"
+# Never his real secrets in a test: the Keychain is not read.
+os.environ["ASTA_KEYCHAIN"] = "0"
 
 from app import store  # noqa: E402
 

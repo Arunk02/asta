@@ -1338,8 +1338,10 @@ endgame; revisit then.
 
 ## Security notes
 
-- Credentials live in `.env`, which is gitignored, as are `data/`, `memory/`,
-  workspace config and the Teams session directory.
+- Credentials live in the macOS Keychain (service `asta`, `app/keychain.py`);
+  `.env` keeps their names empty and is filled from the Keychain at start.
+  `python -m app.keychain set NAME` / `migrate` / `list`. `.env`, `data/`,
+  `memory/`, workspace config and the Teams session directory are gitignored.
 - The API is behind a single bearer token with no expiry or scoping. That is
   acceptable for one user on a tailnet; it needs scoping and rotation before this
   is exposed any wider.

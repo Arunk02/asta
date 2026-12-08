@@ -1346,6 +1346,11 @@ endgame; revisit then.
 - Rotate the GitHub PAT if one is sitting in plaintext in
   `~/.config/github-copilot/intellij/mcp.json`, and reference it as
   `${GITHUB_PERSONAL_ACCESS_TOKEN}` there instead.
+- Every outward act (Teams send, call, meeting join, Jira write, PR review,
+  staged op, a task's push or GitHub write) is appended to
+  `data/audit/outward-YYYY-MM.jsonl` (mode 600): act, target, landed or not, and
+  a length and hash of the words, never the words (`app/audit.py`). A weekly
+  pip-audit tells him about known vulnerabilities in Asta's packages.
 - The app and screen doors run under **your own** macOS permissions (Automation,
   Accessibility) and are off unless `ASTA_APPS` / `ASTA_SCREEN` are set. Neither the
   suite nor the bench can reach them.

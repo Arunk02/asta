@@ -19,7 +19,7 @@ import os
 
 import httpx
 
-from . import store
+from . import audit, store
 
 #: How much of a comment thread to carry by default. Ten is enough to hold the
 #: conversation that settled the requirement without turning a routine lookup
@@ -308,6 +308,7 @@ def _require_configured() -> None:
         raise RuntimeError("Jira is not configured — set JIRA_BASE_URL/JIRA_EMAIL/JIRA_API_TOKEN in .env")
 
 
+@audit.outward("jira.comment", target="key", text="text")
 async def add_comment(key: str, text: str) -> dict:
     """Post a plain-text comment; returns {key, comment_id}."""
     _require_configured()
@@ -329,6 +330,7 @@ async def list_transitions(key: str) -> list[str]:
         return [t.get("name", "") for t in r.json().get("transitions", [])]
 
 
+@audit.outward("jira.transition", target="key", text="to_status")
 async def transition_issue(key: str, to_status: str) -> dict:
     """Move an issue to a status by name (case-insensitive). Raises with the
     list of valid targets if the name doesn't match the workflow."""

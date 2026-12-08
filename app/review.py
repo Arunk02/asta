@@ -29,7 +29,7 @@ import hashlib
 import re
 from pathlib import Path
 
-from . import repo_ops, untrusted, workspace as ws_mod
+from . import audit, repo_ops, untrusted, workspace as ws_mod
 
 #: Total diff budget handed to the worker. Raised from 60k: a 16-file service PR
 #: runs well past that, and the old naive head-cut dropped whatever came last —
@@ -562,6 +562,7 @@ ACTIONS = {
 }
 
 
+@audit.outward("github.review", target="pr", text="body")
 async def post_review(pr: str, workspace: str, repo: str = "",
                       action: str = "comment", body: str = "") -> str:
     """Post a review on a PR. Returns a one-line confirmation.
@@ -945,6 +946,7 @@ def attachable(comments: list[dict], files: dict[str, str]) -> tuple[list[dict],
     return inline, rest
 
 
+@audit.outward("github.inline_review", target="pr", text="body")
 async def post_inline_review(pr: str, workspace: str = "", repo: str = "",
                              action: str = "comment", body: str = "",
                              comments: list | None = None) -> str:

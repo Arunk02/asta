@@ -38,7 +38,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from . import phone_format, store
+from . import audit, phone_format, store
 
 #: Seconds between reads of the chat. Every read takes the shared Teams page
 #: for a moment, so this is a trade between reply latency and the other loops.
@@ -114,6 +114,7 @@ def card(text: str) -> dict:
     }
 
 
+@audit.outward("teams.channel", text="text")
 async def send(text: str) -> bool:
     """Put `text` in front of him. False if it did not land."""
     if not enabled() or not (text or "").strip():
@@ -145,6 +146,7 @@ async def send(text: str) -> bool:
     return True
 
 
+@audit.outward("teams.channel_file", text="caption")
 async def send_file(path: str, caption: str = "") -> bool:
     """A file to his phone: into the channel chat, from his account, marked
     automatic. A Workflows webhook cannot carry a file. False if it did not land."""

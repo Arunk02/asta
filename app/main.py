@@ -253,6 +253,9 @@ async def startup() -> None:
     daemon.start("delivery_chase", delivery.chase_loop)
     daemon.start("delivery_flush", delivery.flush_loop)
     daemon.start("learning", _learning_loop)
+    # Weekly: known vulnerabilities in Asta's own packages, told in his chat.
+    from . import audit as _audit
+    daemon.start("pip_audit", _audit.pip_audit_loop)
 
 
 @app.on_event("shutdown")

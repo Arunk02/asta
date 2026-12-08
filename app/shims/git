@@ -22,4 +22,25 @@ if [ -n "${ASTA_TASK_WRITES:-}" ] && [ "$ASTA_TASK_WRITES" != "code" ]; then
     esac
   done
 fi
+# A push is run, then written to Asta's audit log (app/audit.py): where from and
+# whether it worked, never the arguments.
+if [ -n "${ASTA_AUDIT_LOG:-}" ]; then
+  skip=0; sub=""
+  for a in "$@"; do
+    if [ $skip = 1 ]; then skip=0; continue; fi
+    case "$a" in
+      -C|-c|--git-dir|--work-tree) skip=1 ;;
+      -*) ;;
+      *) sub="$a"; break ;;
+    esac
+  done
+  if [ "$sub" = "push" ]; then
+    "$real" "$@"; rc=$?
+    ok=false; [ $rc = 0 ] && ok=true
+    ( umask 077; printf '{"ts":%s,"act":"git.push","target":"%s","ok":%s,"via":"task:%s"}\n' \
+        "$(date +%s)" "$(basename "$PWD" | tr -cd 'A-Za-z0-9._-')" "$ok" \
+        "$(printf %s "${ASTA_TASK_WRITES:-}" | tr -cd 'a-z')" >> "$ASTA_AUDIT_LOG" ) 2>/dev/null
+    exit $rc
+  fi
+fi
 exec "$real" "$@"

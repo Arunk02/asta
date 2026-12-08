@@ -56,6 +56,10 @@ dependencies = [
 include = ["app*"]
 
 [project.optional-dependencies]
+# The weekly dependency check (app/audit.py): pip install -e '.[audit]'
+audit = [
+    "pip-audit>=2.7",
+]
 test = [
     "pytest>=8.0",
     "pytest-asyncio>=0.24",

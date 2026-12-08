@@ -19,6 +19,7 @@ Approving, merging and posting are his, through the staged actions he says yes t
 
 from __future__ import annotations
 
+import contextlib
 import contextvars
 import os
 from pathlib import Path
@@ -98,6 +99,11 @@ def env(base: dict | None = None, mode: str | None = None) -> dict:
         if current is not None:
             env['ASTA_TOKEN'] = current[0]
         env["ASTA_TASK_WRITES"] = mode
+        # Where the shims write a task's pushes and GitHub writes (app/audit.py).
+        from . import audit
+        with contextlib.suppress(Exception):
+            audit.directory().mkdir(mode=0o700, parents=True, exist_ok=True)
+            env[audit.ENV_KEY] = str(audit.path())
         env["PATH"] = f"{SHIMS}{os.pathsep}{env.get('PATH', '')}"
     return env
 

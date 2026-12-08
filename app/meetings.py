@@ -35,7 +35,7 @@ import time
 import urllib.parse
 from datetime import datetime, timedelta
 
-from . import quiet, store
+from . import audit, quiet, store
 from . import call_audio, call_rtc, call_screen, call_speech, call_states
 from .call_audio import (  # noqa: F401  (constants only — the FUNCTIONS are
     AUDIO_DEVICE, HIS_MIC, SWITCH_AUDIO,   # called through `call_audio.` so the
@@ -145,6 +145,7 @@ _CAMERA_TOGGLES = ('[data-tid="toggle-video"]', 'button[aria-label*="camera" i]'
 _CALL: dict = {}
 
 
+@audit.outward("teams.join_meeting")
 async def join(join_url: str, muted: bool = True, camera: bool = False,
                speak: bool = False) -> str:
     """Join a meeting from its join link. Muted with the camera off by default.
@@ -413,6 +414,7 @@ async def _find_chat_settled(page, who: str, allow_group: bool = False) -> str:
         f"{last} — still wrong after {_FIND_ATTEMPTS} attempts; nothing was dialled")
 
 
+@audit.outward("teams.call", target="who")
 async def call_person(who: str, video: bool = False, group: bool = False) -> str:
     """Ring a PERSON on Teams. Returns who it actually rang.
 

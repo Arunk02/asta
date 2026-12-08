@@ -36,7 +36,7 @@ brains ── Copilot CLI · Claude CLI · LM Studio · API keys
 
 ```bash
 git clone https://github.com/Arunk02/asta && cd asta
-python3.13 -m venv .venv && .venv/bin/pip install -e ".[test]"
+python3.13 -m venv .venv && .venv/bin/pip install -e ".[test,audit]"
 .venv/bin/playwright install chromium          # Teams / Outlook
 cp .env.example .env                           # every setting is documented there
 .venv/bin/python -m uvicorn app.main:app --port 8321

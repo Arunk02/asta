@@ -319,7 +319,15 @@ async def run(op_spec: dict) -> str:
         if not d.ok:
             return (f"⛔ Not done — {d.why}. Say “drop rule {d.rule.id}” if that has "
                     f"changed.")
-    out = await entry["run"](**args)
+    from . import audit
+    target = str(args.get(act[1], "")) if act else ""
+    try:
+        out = await entry["run"](**args)
+    except BaseException as e:
+        audit.record(f"op.{op_spec.get('name', '')}", target, ok=False, via="his yes",
+                     detail=type(e).__name__)
+        raise
+    audit.record(f"op.{op_spec.get('name', '')}", target, via="his yes")
     import time as _time
     DONE.append((_time.time(), op_spec.get("name", "")))
     del DONE[:-50]

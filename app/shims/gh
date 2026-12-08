@@ -29,11 +29,26 @@ for a in "$@"; do
 done
 cmd="${words[0]} ${words[1]}"
 
+# Writes outside this machine (app/task_fence._GH_OUTWARD, same list).
+outward() {
+  case "$1" in
+    "pr create"|"pr edit"|"pr comment"|"pr ready"|\
+    "issue create"|"issue comment"|"issue close"|"issue edit"|"issue reopen"|"issue delete"|\
+    "release create"|"release delete"|"release edit"|"release upload"|\
+    "repo create"|"repo delete"|"repo edit"|"repo fork"|"repo rename"|"repo archive"|\
+    "workflow run"|"workflow enable"|"workflow disable"|"run rerun"|"run cancel"|\
+    "secret set"|"secret delete"|"variable set"|"variable delete"|\
+    "label create"|"label edit"|"label delete"|"gist create"|"gist edit"|"gist delete") return 0 ;;
+  esac
+  return 1
+}
+
 refuse_wait() {
   echo "asta: 'gh $*' is blocked in this task — do not wait on CI. Report the state it is in now (gh run view / gh pr checks); Asta's CI watcher follows the build and tells Arun when it moves." >&2
   exit 3
 }
 
+method=""
 if [ -n "$mode" ]; then
   case "$cmd" in
     "pr review"|"pr merge"|"pr close"|"pr reopen") refuse "$@" ;;
@@ -57,16 +72,22 @@ if [ -n "$mode" ]; then
     fi
   fi
   if [ "$mode" != "code" ]; then
-    case "$cmd" in
-      "pr create"|"pr edit"|"pr comment"|"pr ready"|\
-      "issue create"|"issue comment"|"issue close"|"issue edit"|"issue reopen"|"issue delete"|\
-      "release create"|"release delete"|"release edit"|"release upload"|\
-      "repo create"|"repo delete"|"repo edit"|"repo fork"|"repo rename"|"repo archive"|\
-      "workflow run"|"workflow enable"|"workflow disable"|"run rerun"|"run cancel"|\
-      "secret set"|"secret delete"|"variable set"|"variable delete"|\
-      "label create"|"label edit"|"label delete"|"gist create"|"gist edit"|"gist delete") refuse "$@" ;;
-    esac
+    outward "$cmd" && refuse "$@"
   fi
 fi
 [ -z "$real" ] && { echo "gh: not found" >&2; exit 127; }
+# An outward write is run, then written to Asta's audit log (app/audit.py):
+# what and whether it worked, never the arguments.
+act=""
+outward "$cmd" && act="gh.${words[0]}.${words[1]}"
+[ "${words[0]}" = "api" ] && [ -n "$method" ] && [ "$method" != "GET" ] && [ "$method" != "HEAD" ] && act="gh.api.$method"
+if [ -n "$act" ] && [ -n "${ASTA_AUDIT_LOG:-}" ]; then
+  "$real" "$@"; rc=$?
+  ok=false; [ $rc = 0 ] && ok=true
+  ( umask 077; printf '{"ts":%s,"act":"%s","target":"%s","ok":%s,"via":"task:%s"}\n' \
+      "$(date +%s)" "$(printf %s "$act" | tr -cd 'A-Za-z0-9._-')" \
+      "$(basename "$PWD" | tr -cd 'A-Za-z0-9._-')" "$ok" "$(printf %s "$mode" | tr -cd 'a-z')" \
+      >> "$ASTA_AUDIT_LOG" ) 2>/dev/null
+  exit $rc
+fi
 exec "$real" "$@"

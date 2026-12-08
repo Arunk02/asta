@@ -34,7 +34,7 @@ import re
 import sys
 from pathlib import Path
 
-from . import quiet, store, wake
+from . import audit, quiet, store, wake
 
 PROFILE_DIR = Path(__file__).resolve().parent.parent / "data" / "teams_profile"
 TEAMS_URL = "https://teams.microsoft.com/v2/"
@@ -2021,6 +2021,7 @@ async def _clear_composer(page) -> None:
         await page.keyboard.press("Backspace")
 
 
+@audit.outward("teams.message", target="chat", text="text")
 async def send_message(chat: str, text: str, allow_group: bool = False,
                        files: list[str] | None = None) -> str:
     """Send a message to a person's 1:1 chat. Returns the chat it landed in.
@@ -3078,6 +3079,7 @@ async def _click_any(page, selectors, timeout: int = 4000) -> bool:
     return False
 
 
+@audit.outward("teams.voice_note", target="chat", text="text")
 async def send_voice_note(chat: str, text: str, allow_group: bool = False) -> str:
     """Leave `text` as a spoken voice message in someone's 1:1 chat.
 

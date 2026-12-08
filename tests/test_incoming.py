@@ -306,7 +306,7 @@ def phone(monkeypatch):
 
     async def _deliver(text, **kw):
         sent.append(text)
-        return {"whatsapp": True}
+        return {"teams": True}
 
     monkeypatch.setattr(notify, "deliver", _deliver)
     return sent

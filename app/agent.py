@@ -96,12 +96,6 @@ If a tool fails, say what failed and continue with what you have.
 
 
 CHANNEL_NOTES = {
-    "whatsapp": "Channel: WhatsApp, read on a phone. Answer in ~120 words, and lead "
-                "with the answer — he is standing up, not reading a report. Say what "
-                "you found or did, not the route you took to it: no 'let me check', no "
-                "'fixing it now', no narrating your own tool calls or file edits. If it "
-                "needs more than that, give the headline and say the detail is in the "
-                "web UI. *bold* is one asterisk here, not two.",
     "voice": "Channel: voice. Reply conversationally in short sentences that sound natural read "
              "aloud. Shorter than you would write it — he cannot skim speech.",
     "teams": "Channel: Teams, read between meetings. Two or three sentences unless he asks for "
@@ -1886,7 +1880,7 @@ def token_audit(hours: float = 24) -> str:
 async def set_reminder(text: str, due_iso: str, repeat: str = "") -> str:
     """Set a reminder. due_iso: LOCAL time ISO format e.g. '2026-07-19T15:00'.
     repeat: '' (once) | daily | weekdays | weekly. It fires to whichever phone
-    channel is connected, and always to the in-app bell. Do NOT promise WhatsApp
+    channel is connected, and always to the in-app bell. Do NOT promise Teams
     or Telegram yourself — this reply states which channels are actually live."""
     from . import reminders, notify
     try:
@@ -1902,7 +1896,7 @@ async def set_reminder(text: str, due_iso: str, repeat: str = "") -> str:
     if live:
         return f"{head} — I'll ping you on {' and '.join(live)}."
     return (f"{head}. ⚠️ No phone channel is connected right now, so it will only "
-            f"show in the app. Link WhatsApp or Telegram to get it on your phone.")
+            f"show in the app. Set up the Teams channel (ASTA_TEAMS_CHANNEL_CHAT) to get it on your phone.")
 
 
 async def send_later(to: str, text: str, due_iso: str, to_group: bool = False) -> str:
@@ -1977,7 +1971,7 @@ async def standup_draft() -> str:
 
 
 async def health_check() -> str:
-    """Probe all channels/integrations (WhatsApp, Telegram, Teams session, Copilot,
+    """Probe all channels/integrations (Teams channel, Telegram, Teams session, Copilot,
     LM Studio, disk) and report what's broken."""
     from . import health
     problems = await health.run_check(notify_transitions=False)
@@ -2394,7 +2388,7 @@ def prepare_to_send(what: str, to: str = "", channel: str = "chat",
     # review cannot be his words (Komal, 1 Oct: "Will post once I confirm
     # with Arun", sent in his name). Dropped here, for every brain.
     dictated = what
-    if channel in ("teams", "chat", "whatsapp", "email"):
+    if channel in ("teams", "chat", "email"):
         what = writing.as_him(what)
     # Unchanged by as_him and found verbatim in his words: his text, sent as written.
     verbatim = what == dictated and _his_own_text(what)
@@ -2496,7 +2490,7 @@ def prepare_to_send(what: str, to: str = "", channel: str = "chat",
     # over his history and every instance is in ONE chat; carried to anyone
     # else it calls a colleague something he never has. Only chat channels —
     # a Jira comment or PR body has no term of address to get wrong.
-    if channel in ("teams", "chat", "whatsapp"):
+    if channel in ("teams", "chat"):
         what = writing.fit_address(what, to)
     tgt = f" to {'group ' if to_group else ''}{to}" if to else ""
     task_id = capabilities.FROM_TASK.get()
@@ -2523,7 +2517,7 @@ def prepare_to_send(what: str, to: str = "", channel: str = "chat",
     # brain told its draft reads like a bot can shorten it before he ever sees it.
     if routed:
         staged = f"{routed}\n{staged}"
-    if channel in ("teams", "chat", "whatsapp", "email"):
+    if channel in ("teams", "chat", "email"):
         overrun = writing.too_long(what, to)
         if overrun:
             staged += (f"\n⚠ Length: {overrun} Shorten it yourself and stage it again "
@@ -2967,24 +2961,6 @@ def screen_paths() -> str:
     return screen.describe_paths()
 
 
-async def leave_voice_note(text: str) -> str:
-    """Say something to Arun out loud on WhatsApp, in Asta's voice.
-
-    For the thing he would rather hear than read — a two-line summary while he
-    is walking, or a heads-up he can take without stopping. NOT for an outcome,
-    a file or anything he will want to search for later: spoken words cannot be
-    scrolled back to. Keep it under about forty words."""
-    from . import voice
-    try:
-        out = await voice.voice_note(text)
-    except Exception as exc:                                    # noqa: BLE001
-        return f"Not sent — the voice server would not render it: {str(exc)[:160]}"
-    if not out["sent"]:
-        return "Not sent — his phone would not take the audio."
-    return f"Said it on WhatsApp ({out['seconds']}s)." + (
-        f" {out['note']}." if out.get("note") else "")
-
-
 def app_recipes() -> str:
     """What Asta can do in Arun's apps, and what each one needs.
 
@@ -3087,7 +3063,7 @@ def _same_ask_task(workspace: str) -> dict | None:
 
 def delegate_task(title: str, prompt: str, kind: str = "analysis",
                   workspace: str = "", teams_chat: str = "") -> str:
-    """Spawn a background worker so the chat stays free; Arun gets a WhatsApp/Telegram
+    """Spawn a background worker so the chat stays free; Arun gets a Teams/Telegram
     notification with the result. The prompt must be SELF-CONTAINED (the worker has no
     chat context). kind: analysis (read-only, parallel) | code (edits code — set
     the workspace) | teams_draft (drafts a Teams reply — set teams_chat; the
@@ -3205,7 +3181,7 @@ def delegate_task(title: str, prompt: str, kind: str = "analysis",
 
 def draft_voice(person: str) -> str:
     """How Arun writes TO THIS PERSON specifically — call before drafting a Teams
-    or WhatsApp message to someone, so the draft uses the words he actually uses
+    or Teams message to someone, so the draft uses the words he actually uses
     with them. Terms of address belong to a relationship, not to him: he says
     "bro" to one colleague and nothing at all to others, and using the wrong one
     is a message he would have to apologise for."""

@@ -28,7 +28,7 @@ def phone(monkeypatch):
 
     async def tg(text):
         return False
-    monkeypatch.setattr(notify, "wa_send", wa)
+    monkeypatch.setattr(notify, "phone_send", wa)
     monkeypatch.setattr(notify.telegram, "send", tg)
     monkeypatch.setattr(notify, "SAID_WINDOW", 1800)
     return sent
@@ -75,7 +75,7 @@ def test_a_held_item_already_said_is_dropped_from_the_release(phone, monkeypatch
 
 def test_a_draft_stored_for_him_but_never_sent_does_not_count(phone):
     cid = store.create_conversation(model="claude_cli", workspace=None)["id"]
-    store.kv_set("wa_conversation", cid)
+    store.kv_set("teams_channel_conversation", cid)
     store.add_ui_message(cid, "assistant", "Draft for Vinish (teams): bro can u review PR 95?", {})
     assert not notify.already_on_phone("Draft for Vinish (teams): bro can u review PR 95?")
 

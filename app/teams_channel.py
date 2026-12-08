@@ -38,7 +38,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from . import store
+from . import phone_format, store
 
 #: Seconds between reads of the chat. Every read takes the shared Teams page
 #: for a moment, so this is a trade between reply latency and the other loops.
@@ -48,6 +48,8 @@ MAX_CHARS = 4000
 SEEN_KEY = "teams_channel_seen"
 HANDLED_KEY = "teams_channel_handled"
 HANDLED_MAX = 200
+#: His phone conversation: every turn from the Teams channel, one thread.
+CONV_KEY = "teams_channel_conversation"
 
 #: Where a Workflows webhook may live. Anything else is refused.
 ALLOWED_WEBHOOK_SUFFIXES = (".logic.azure.com", ".powerplatform.com",
@@ -105,7 +107,8 @@ def card(text: str) -> dict:
                 "type": "AdaptiveCard",
                 "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
                 "version": "1.4",
-                "body": [{"type": "TextBlock", "text": text[:MAX_CHARS], "wrap": True}],
+                "body": [{"type": "TextBlock", "text": phone_format.for_card(text)[:MAX_CHARS],
+                          "wrap": True}],
             },
         }],
     }
@@ -124,17 +127,46 @@ async def send(text: str) -> bool:
         try:
             async with httpx.AsyncClient(timeout=15) as c:
                 r = await c.post(hook, json=card(text))
-            return 200 <= r.status_code < 300
         except Exception:                                        # noqa: BLE001
             return False
+        ok = 200 <= r.status_code < 300
+        if ok:
+            _on_phone(text)
+        return ok
     # No webhook: the same chat, from his account, marked automatic so it is
     # never read back as something he said.
     from . import teams_bridge
     try:
         await teams_bridge.send_automatic(chat_name(), text[:MAX_CHARS])
-        return True
     except Exception:                                            # noqa: BLE001
         return False
+    _on_phone(text)
+    return True
+
+
+async def send_file(path: str, caption: str = "") -> bool:
+    """A file to his phone: into the channel chat, from his account, marked
+    automatic. A Workflows webhook cannot carry a file. False if it did not land."""
+    if not enabled():
+        return False
+    from . import attachments, teams_bridge
+    try:
+        files = attachments.check([path])
+        await teams_bridge.send_automatic(chat_name(), (caption or "")[:MAX_CHARS], files=files)
+    except Exception:                                            # noqa: BLE001
+        return False
+    return True
+
+
+def _on_phone(text: str) -> None:
+    """Remembered as said, so the same words are not pushed again as news."""
+    from . import notify
+    notify.note_reply(text)
+
+
+def conversation_id() -> str:
+    """The conversation his phone turns land in, or ''."""
+    return (store.kv_get(CONV_KEY) or "").strip()
 
 
 def _handled() -> list[str]:

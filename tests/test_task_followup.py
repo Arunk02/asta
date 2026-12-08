@@ -37,7 +37,7 @@ def _dispatch(text, monkeypatch):
     sink = Sink()
 
     async def go():
-        await main._dispatch(conv, text, sink, "whatsapp", skip_new_gates=True)
+        await main._dispatch(conv, text, sink, "teams", skip_new_gates=True)
         await asyncio.sleep(0)
     asyncio.run(go())
     return sink, started, ran, conv

@@ -30,7 +30,7 @@ def phone(monkeypatch):
         return out["at_laptop"]
 
     monkeypatch.setattr(notify, "notify", _notify)
-    monkeypatch.setattr(notify, "wa_document", document)
+    monkeypatch.setattr(notify, "phone_file", document)
     monkeypatch.setattr(presence, "at_laptop", at_laptop)
     monkeypatch.setattr(go, "no_ask", lambda *a, **k: "")
     return out
@@ -73,7 +73,7 @@ def test_at_the_laptop_the_plan_file_still_goes_with_its_card(phone):
 def test_when_the_phone_cannot_take_the_file_the_path_is_given(phone, monkeypatch):
     async def down(path, caption=""):
         return False
-    monkeypatch.setattr(notify, "wa_document", down)
+    monkeypatch.setattr(notify, "phone_file", down)
     tid = _code()
     asyncio.run(tasks.announce_plan(tid, store.get_task(tid), LONG))
     assert f"plan-{tid}.pdf" in phone["messages"][-1]

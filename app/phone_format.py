@@ -1,14 +1,13 @@
-"""Text shaped for a phone: WhatsApp's own markup, and lines that fit its width.
+"""Text shaped for a phone: a Teams card's markup, and lines that fit its width.
 
-Asta's pushes are read on WhatsApp, on a phone, standing up. Two separate things
+Asta's pushes are read in Teams, on a phone, standing up. Two separate things
 made them hard to read there, and both are fixed here rather than at each of the
 thirty-odd call sites that push text.
 
-*Markup.* The brains write GitHub markdown. WhatsApp is not markdown, and the
-overlap is smaller than it looks: bold is one asterisk, not two, so ``**no
-changes**`` arrives as four literal asterisks around the words; single backticks
-are not code, they are backticks; ``### Heading`` keeps its hashes. Every plan
-Arun has been sent carried that noise.
+*Markup.* The brains write GitHub markdown. A Teams Adaptive Card TextBlock
+renders only a subset of it: bold, italic, lists and links. Headings keep their
+hashes, tables arrive as raw pipes and dashes, and single backticks are just
+backticks. Those are converted; bold and italic pass through.
 
 *Width.* A plan's STRUCTURE block is written column-aligned — path, padding,
 then the note — which is exactly right in a terminal and collapses into a
@@ -22,7 +21,7 @@ from __future__ import annotations
 
 import re
 
-#: What a WhatsApp bubble fits on one line before wrapping.
+#: What a phone message fits on one line before wrapping.
 #:
 #: First set to 38 from an over-cautious guess at a phone in portrait, which was
 #: wrong in the expensive direction: at that width a Java path filled the line by
@@ -32,8 +31,6 @@ import re
 #: even a long `common/dto/...` path.
 WIDTH = 64
 
-_BOLD = re.compile(r"\*\*(.+?)\*\*", re.S)
-_UNDER = re.compile(r"__(.+?)__", re.S)
 _TICKS = re.compile(r"`([^`\n]+)`")
 _HEADING = re.compile(r"^\s{0,3}#{1,6}\s+(.*?)\s*#*$")
 _BULLET = re.compile(r"^(\s*)[-*+][ \t]+")
@@ -44,12 +41,11 @@ _TRAILER = re.compile(r"^(.{4,}?)\s+\((.+)\)$")
 _BRANCHY = re.compile(r"^[\w./-]+$")
 
 
-def for_whatsapp(text: str) -> str:
-    """GitHub markdown → WhatsApp's markup.
+def for_card(text: str) -> str:
+    """GitHub markdown → what a Teams card TextBlock renders.
 
-    Fenced blocks pass through untouched: monospace is the one piece of markdown
-    WhatsApp does share, and a fence is the only place where a literal asterisk
-    or backtick is meant.
+    Fenced blocks pass through untouched: a fence is the only place where a
+    literal asterisk or backtick is meant.
     """
     out: list[str] = []
     in_fence = False
@@ -65,19 +61,17 @@ def for_whatsapp(text: str) -> str:
         if cells is not None:
             if all(_RULE.match(c) for c in cells):
                 # The |---| rule: the row above it was the header — a label line.
-                if out and out[-1].startswith("• "):
+                if out and out[-1].startswith("- "):
                     out[-1] = "_" + out[-1][2:].replace("*", "") + "_"
             else:
                 out.append(_table_row(cells))
             continue
         head = _HEADING.match(line)
         if head:
-            out.append(f"*{head.group(1)}*" if head.group(1).strip() else "")
+            out.append(f"**{head.group(1)}**" if head.group(1).strip() else "")
             continue
-        line = _BOLD.sub(r"*\1*", line)
-        line = _UNDER.sub(r"_\1_", line)
         line = _TICKS.sub(r"\1", line)
-        line = _BULLET.sub(r"\1• ", line)
+        line = _BULLET.sub(r"\1- ", line)
         out.append(line)
     return "\n".join(out)
 
@@ -94,12 +88,12 @@ def _cells(line: str) -> list[str] | None:
 
 
 def _table_row(cells: list[str]) -> str:
-    """A table row as a line: WhatsApp has no tables, so pipes reached his phone
+    """A table row as a line: a card has no tables, so pipes reached his phone
     as pipes (12 Nov). First cell leads, the rest follow it."""
-    cells = [_TICKS.sub(r"\1", _BOLD.sub(r"*\1*", c)) for c in cells if c]
+    cells = [_TICKS.sub(r"\1", c) for c in cells if c]
     if not cells:
         return ""
-    return "• " + cells[0] + ((" — " + " · ".join(cells[1:])) if len(cells) > 1 else "")
+    return "- " + cells[0] + ((" — " + " · ".join(cells[1:])) if len(cells) > 1 else "")
 
 
 def clip(text: str, width: int) -> str:
@@ -234,7 +228,7 @@ def reflow_tree(lines: list[str], width: int = WIDTH) -> list[str]:
             # A note-less line with spaces in it is prose the brain wrote around
             # the tree ("booking-service: no changes — their legs are already
             # done"), not a name. Clipping a sentence to the column width
-            # deletes the sentence; WhatsApp wraps prose perfectly well.
+            # deletes the sentence; a phone wraps prose perfectly well.
             out.append(raw.rstrip() if " " in name.strip()
                        else f"{pad}{clip(name, width - len(pad))}")
             continue

@@ -53,7 +53,7 @@ def _draft(cid, what, to=SAMEER):
 def test_any_of_his_names_sends_it(sent, said):
     conv = store.create_conversation("copilot", None)
     _draft(conv["id"], "no plans yet bro")
-    asyncio.run(main._dispatch(conv, said, Sink(), "whatsapp"))
+    asyncio.run(main._dispatch(conv, said, Sink(), "teams"))
     assert len(sent) == 1 and sent[0]["what"] == "no plans yet bro"
 
 
@@ -63,7 +63,7 @@ def test_the_previous_wording_is_sent_as_is(sent, said):
     conv = store.create_conversation("copilot", None)
     _draft(conv["id"], "bro no plans yet, might just chill. u?")
     _draft(conv["id"], "bro going out tmr, let's see")
-    asyncio.run(main._dispatch(conv, said, Sink(), "whatsapp"))
+    asyncio.run(main._dispatch(conv, said, Sink(), "teams"))
     assert len(sent) == 1 and sent[0]["what"] == "bro no plans yet, might just chill. u?"
 
 
@@ -71,7 +71,7 @@ def test_no_earlier_version_is_said_plainly_and_nothing_is_sent(sent):
     conv = store.create_conversation("copilot", None)
     _draft(conv["id"], "only one version")
     sink = Sink()
-    asyncio.run(main._dispatch(conv, "send the previous msg", sink, "whatsapp"))
+    asyncio.run(main._dispatch(conv, "send the previous msg", sink, "teams"))
     assert not sent and "no earlier version" in sink.events[0]["text"]
 
 
@@ -82,7 +82,7 @@ def test_naming_a_queued_draft_sends_that_one_and_keeps_the_other(sent):
     store.kv_set(answers._QUEUE, json.dumps([
         {"type": "answer", "kind": "send", "channel": "teams", "to": SAMEER, "who": SAMEER,
          "what": "no plans yet bro", "need": "weekend plans"}]))
-    asyncio.run(main._dispatch(conv, "send Sameer", Sink(), "whatsapp"))
+    asyncio.run(main._dispatch(conv, "send Sameer", Sink(), "teams"))
     assert len(sent) == 1 and sent[0]["to"] == SAMEER
     # Not dropped: back at the head of the queue, and — Sameer's sent — in front of him again.
     front = loop.awaiting(conv["id"])
@@ -93,7 +93,7 @@ def test_naming_a_queued_draft_sends_that_one_and_keeps_the_other(sent):
 def test_a_name_that_is_nobody_waiting_is_ordinary_feedback(sent):
     conv = store.create_conversation("copilot", None)
     _draft(conv["id"], "no plans yet bro")
-    asyncio.run(main._dispatch(conv, "send to Komal", Sink(), "whatsapp"))
+    asyncio.run(main._dispatch(conv, "send to Komal", Sink(), "teams"))
     assert sent and "revised" in sent[0]
 
 

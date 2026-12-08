@@ -1009,29 +1009,10 @@ function stopVoiceMode() {
 $("#voice").onclick = () => (state.voiceMode ? stopVoiceMode() : startVoiceMode());
 $("#voice-stop").onclick = stopVoiceMode;
 
-/* ---------- settings (WhatsApp + watchers) ---------- */
+/* ---------- settings (watchers) ---------- */
 
 async function loadSettings() {
   loadWorkspaces();
-  try {
-    const wa = await api("/api/wa/status");
-    const stateEl = $("#wa-state");
-    if (!wa.up) {
-      stateEl.textContent = "Bridge not running.";
-      $("#wa-qr-wrap").classList.add("hidden");
-    } else if (!wa.paired) {
-      stateEl.textContent = "Bridge up — not paired yet.";
-      if (wa.qr) { $("#wa-qr").src = wa.qr; $("#wa-qr-wrap").classList.remove("hidden"); }
-      else stateEl.textContent += " Waiting for QR…";
-    } else {
-      stateEl.textContent = `Paired ✓ — chat: ${wa.jid || "self"}${wa.enabled ? "" : " (disabled)"}`;
-      $("#wa-qr-wrap").classList.add("hidden");
-    }
-    if (document.activeElement !== $("#wa-jid")) $("#wa-jid").value = wa.allowed_jid || "";
-    $("#wa-enabled").checked = wa.enabled !== false;
-  } catch (e) {
-    $("#wa-state").textContent = "Bridge not reachable.";
-  }
   try {
     const s = await api("/api/status");
     const t = s.teams_watcher || {};
@@ -1083,20 +1064,6 @@ $("#wake-enabled").onchange = (e) => {
   state.wake = e.target.checked;
   localStorage.setItem("asta_wake", state.wake ? "1" : "0");
   state.wake ? resumeWake() : pauseWake();
-};
-
-$("#wa-save").onclick = async () => {
-  $("#wa-save-msg").textContent = "saving…";
-  try {
-    const r = await api("/api/wa/config", {
-      method: "POST",
-      body: JSON.stringify({ enabled: $("#wa-enabled").checked, allowed_jid: $("#wa-jid").value.trim() }),
-    });
-    $("#wa-save-msg").textContent = r.ok ? "saved ✓" : (r.detail || "failed");
-  } catch (e) {
-    $("#wa-save-msg").textContent = "failed — is the bridge running?";
-  }
-  loadSettings();
 };
 
 setInterval(() => {

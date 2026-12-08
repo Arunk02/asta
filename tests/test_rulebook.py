@@ -150,7 +150,7 @@ def _no_delivery(monkeypatch):
 
     async def deliver(text, force=False, keys=()):
         sent.append(text)
-        return {"bell": True, "whatsapp": True, "telegram": False}
+        return {"bell": True, "teams": True, "telegram": False}
     monkeypatch.setattr(notify, "deliver", deliver)
     return sent
 
@@ -308,7 +308,7 @@ def _dispatch(monkeypatch, words, staged=None):
     if staged:
         loop.stage(conv["id"], staged)
     sink = _Sink()
-    asyncio.run(main._dispatch(conv, words, sink, "whatsapp", skip_new_gates=True))
+    asyncio.run(main._dispatch(conv, words, sink, "teams", skip_new_gates=True))
     return conv["id"], " ".join(p.get("text") or "" for p in sink.sent)
 
 

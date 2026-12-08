@@ -59,47 +59,6 @@ def test_deferred_message_is_redispatched_with_its_own_sink(monkeypatch):
     assert store.orphaned_followups() == []
 
 
-def test_queued_whatsapp_reply_hands_off_to_push_without_repeating_ack(monkeypatch):
-    conv = store.create_conversation("copilot", None)
-    release = asyncio.Event()
-    entered = asyncio.Event()
-    pushed = []
-
-    async def wa_send(text, **kw):
-        pushed.append((text, kw))
-        return True
-
-    async def brain(sink, current, text, channel):
-        if text == "first":
-            entered.set()
-            await release.wait()
-        else:
-            await sink.send({"type": "note", "text": "followup answer"})
-
-    monkeypatch.setattr(main, "_run_turn", brain)
-
-    async def go():
-        primary = main._start_turn(conv, "first", Sink(), "web")
-        await entered.wait()
-        incoming = main.HybridSink(wa_send, conv["id"])
-        await main._dispatch(conv, "new task: check the AP incident", incoming,
-                             "whatsapp")
-        ack = incoming.text()
-        assert "separate task" in ack
-        release.set()
-        await primary
-        pending = main._inflight.get(conv["id"])
-        if pending:
-            await pending
-        await asyncio.sleep(0)
-
-    asyncio.run(go())
-    assert len(pushed) == 1
-    assert "followup answer" in pushed[0][0]
-    assert "separate task" not in pushed[0][0]
-    assert pushed[0][1].get("done") is True
-
-
 def test_restart_replays_only_messages_not_started(monkeypatch):
     conv = store.create_conversation("copilot", None)
     replayed = []
@@ -108,8 +67,8 @@ def test_restart_replays_only_messages_not_started(monkeypatch):
         replayed.append((current["id"], text, channel, skip_new_gates))
 
     monkeypatch.setattr(main, "_dispatch", dispatch)
-    store.enqueue_followup(conv["id"], "read this PR", "whatsapp")
-    started = store.enqueue_followup(conv["id"], "ship this PR", "whatsapp")
+    store.enqueue_followup(conv["id"], "read this PR", "teams")
+    started = store.enqueue_followup(conv["id"], "ship this PR", "teams")
     claimed = store.claim_followup(conv["id"])
     assert claimed["content"] == "read this PR"
     # A restarted process cannot tell whether a started external action happened.
@@ -126,7 +85,7 @@ def test_restart_replays_only_messages_not_started(monkeypatch):
 
     asyncio.run(go())
     assert len(told) == 1 and "read this PR" in told[0]
-    assert replayed == [(conv["id"], "ship this PR", "whatsapp", True)]
+    assert replayed == [(conv["id"], "ship this PR", "teams", True)]
     assert store.orphaned_followups() == []
     assert started > claimed["id"]
 
@@ -144,7 +103,7 @@ def test_combined_approvals_target_both_tasks_not_the_open_question(monkeypatch)
 
     async def go():
         sink = Sink()
-        await main._dispatch(conv, "approve both 219 and 220", sink, "whatsapp")
+        await main._dispatch(conv, "approve both 219 and 220", sink, "teams")
         return sink
 
     sink = asyncio.run(go())
@@ -165,7 +124,7 @@ def test_explicit_task_command_beats_open_share_destination(monkeypatch):
 
     monkeypatch.setattr(main, "_run_task_command", approve)
     sink = Sink()
-    asyncio.run(main._dispatch(conv, "approve 219 and 220", sink, "whatsapp"))
+    asyncio.run(main._dispatch(conv, "approve 219 and 220", sink, "teams"))
     assert seen == [("approve", 219, conv["id"]), ("approve", 220, conv["id"])]
     assert offers.pending() == offered
 
@@ -177,7 +136,7 @@ def test_explicit_answer_beats_open_share_destination():
                            "Where to share?")
     sink = Sink()
     asyncio.run(main._dispatch(conv, f"answer {question['id']} option 2", sink,
-                               "whatsapp"))
+                               "teams"))
     assert store.get_question(question["id"])["status"] != "open"
     assert offers.pending() == offered
 
@@ -234,7 +193,7 @@ def test_explicit_send_to_staged_colleague_needs_no_second_approval(monkeypatch)
     monkeypatch.setattr(main, "_run_op", run)
     loop.stage(conv["id"], {"kind": "send", "channel": "teams", "to": "Vinish Kumar",
                             "what": "Checking, will update you"})
-    asyncio.run(main._dispatch(conv, "send to Vinish", Sink(), "whatsapp"))
+    asyncio.run(main._dispatch(conv, "send to Vinish", Sink(), "teams"))
     assert len(sent) == 1 and sent[0]["to"] == "Vinish Kumar"
     assert loop.awaiting(conv["id"]) is None
 
@@ -246,6 +205,6 @@ def test_a_new_request_does_not_approve_a_staged_draft(monkeypatch):
     monkeypatch.setattr(main, "_start_turn", lambda *a, **k: None)
     loop.stage(conv["id"], {"kind": "send", "channel": "teams", "to": "Vinish Kumar",
                             "what": "Checking, will update you"})
-    asyncio.run(main._dispatch(conv, "new task: look at the AP PR", Sink(), "whatsapp"))
+    asyncio.run(main._dispatch(conv, "new task: look at the AP PR", Sink(), "teams"))
     assert not sent
     assert loop.awaiting(conv["id"]) is not None

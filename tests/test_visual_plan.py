@@ -96,7 +96,7 @@ def test_the_md_is_never_sent(monkeypatch):
 
     async def no_visual(*a, **k):
         return None
-    monkeypatch.setattr(notify, "wa_document", doc)
+    monkeypatch.setattr(notify, "phone_file", doc)
     monkeypatch.setattr(plan_visual, "render", no_visual)
     monkeypatch.setattr(plan_pdf, "render", lambda *a, **k: None)
     t = store.create_task("rail ETA", "code", "p", None)

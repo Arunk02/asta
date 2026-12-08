@@ -43,7 +43,7 @@ def _ask(now, text="node issue?"):
 def test_answer_he_already_gave_closes_the_case_and_clears_his_list(monkeypatch, told):
     now = time.time()
     key = _ask(now - 300)
-    store.kv_set("wa_conversation", _conv())
+    store.kv_set("teams_channel_conversation", _conv())
     t = threads.open("teams", WHO, chat=WHO, now=now - 300)
     store.save_teams_messages([{"key": "m1", "chat": WHO, "sender": WHO,
                                 "text": "node issue?", "sent_at": now - 300, "stamp": ""}])

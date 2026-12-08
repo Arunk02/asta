@@ -490,14 +490,13 @@ ALIASES = {
     "postgres": "pgAdmin 4", "rancher": "Rancher Desktop", "drawio": "draw.io",
     "draw io": "draw.io", "github desktop": "GitHub Desktop", "settings": "System Settings",
     "system preferences": "System Settings", "slack": "Slack", "postman": "Postman",
-    "whatsapp": "WhatsApp", "zoom": "zoom.us", "firefox": "Firefox",
+    "zoom": "zoom.us", "firefox": "Firefox",
 }
 
 #: Said when an app he named is not on this Mac — with what IS here for the same
 #: job. Offered, never opened in its place: he asked for that app.
 INSTEAD = {"Microsoft Excel": "Numbers can open .xlsx files — say “open numbers”",
            "Postman": "Bruno and Reqable are installed — say “open bruno”",
-           "WhatsApp": "say “open web.whatsapp.com” for WhatsApp Web",
            "Firefox": "Chrome, Edge, Brave and Safari are installed"}
 
 #: Sites by the name he says rather than the address he would type. Deliberately

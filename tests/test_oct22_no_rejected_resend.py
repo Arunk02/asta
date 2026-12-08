@@ -51,7 +51,7 @@ def test_a_no_at_the_draft_records_it(monkeypatch):
             pass
 
     asyncio.run(main._dispatch(conv, "No compare with his latest msg on other bookings cancelled "
-                                     "and send this message", Sink(), "whatsapp"))
+                                     "and send this message", Sink(), "teams"))
     assert loop.rejected_again(OLD)
 
 

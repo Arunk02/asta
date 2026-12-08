@@ -342,7 +342,7 @@ def test_nothing_to_check_and_they_want_him_is_one_final_message(rail, monkeypat
     rail.sweep()
     text = rail.pushed[0]["text"]
     assert text.startswith(tell) and "> Sure, give me a sec" in text
-    staged = loop.awaiting(store.kv_get("wa_conversation"))
+    staged = loop.awaiting(store.kv_get("teams_channel_conversation"))
     assert staged["to"] == "Yogesh Kumar Ravichandran" and staged["what"] == "Sure, give me a sec"
     assert rail.sent == [], "nothing goes to Yogesh before his yes"
 

@@ -172,7 +172,7 @@ def _conv():
 
 
 def _say(conv, text, sink=None):
-    return asyncio.run(main._dispatch(conv, text, sink or _Sink(), "whatsapp"))
+    return asyncio.run(main._dispatch(conv, text, sink or _Sink(), "teams"))
 
 
 @pytest.mark.parametrize("said", [

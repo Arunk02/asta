@@ -190,7 +190,7 @@ def _apply_setup(sc: Scenario, world: W.World, state: dict) -> None:
     from app import responder, store
     s = sc.setup or {}
     state["conv"] = W.new_conversation(
-        channel=s.get("channel", "whatsapp"), workspace=s.get("workspace"),
+        channel=s.get("channel", "teams"), workspace=s.get("workspace"),
         model=s.get("model", "claude_cli"))
     for row in s.get("tasks", []) or []:
         # A copy: the scenario is run again for each phrasing variant, and
@@ -364,8 +364,8 @@ async def _do(step: dict, sc: Scenario, world: W.World, state: dict, seed: int) 
 
     if kind in ("say", "say_async"):
         text = arg if isinstance(arg, str) else arg.get("text", "")
-        channel = (step.get("channel", "whatsapp") if isinstance(arg, str)
-                   else arg.get("channel", "whatsapp"))
+        channel = (step.get("channel", "teams") if isinstance(arg, str)
+                   else arg.get("channel", "teams"))
         if seed and sc.twin:
             text = twin.restyle(text, seed)
         turn = await main._dispatch(state["conv"], text, state["sink"], channel)

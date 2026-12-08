@@ -74,7 +74,7 @@ async def test_named_ci_questions_do_not_restart_a_shipped_worker(monkeypatch):
     )
     for text, _ in messages:
         sink = Sink()
-        assert await main._dispatch(conv, text, sink, "whatsapp") is None
+        assert await main._dispatch(conv, text, sink, "teams") is None
         assert "green, review required" in sink.text
         assert store.get_task(tid)["status"] == "shipped"
     assert checked == [(tid, past) for _, past in messages]
@@ -89,7 +89,7 @@ async def test_task_pr_conflict_and_unlinked_task_do_not_guess(monkeypatch):
     monkeypatch.setattr(tasks, "ci_report",
                         lambda *_a, **_k: pytest.fail("wrong PR checked"))
     sink = Sink()
-    await main._dispatch(conv, f"task {tid} check CI on PR #1446", sink, "whatsapp")
+    await main._dispatch(conv, f"task {tid} check CI on PR #1446", sink, "teams")
     assert "/pull/1466" in sink.text and "#1446" in sink.text
     assert store.get_task(tid)["status"] == "shipped"
 
@@ -97,7 +97,7 @@ async def test_task_pr_conflict_and_unlinked_task_do_not_guess(monkeypatch):
     other = store.create_task("unshipped", "code", "work", "booking")
     store.update_task(other["id"], status="done", finished_at=time.time())
     sink = Sink()
-    await main._dispatch(conv, f"task {other['id']} check CI", sink, "whatsapp")
+    await main._dispatch(conv, f"task {other['id']} check CI", sink, "teams")
     assert "no linked PR" in sink.text
 
 
@@ -116,7 +116,7 @@ async def test_explicit_edit_resumes_existing_task_not_a_new_one(monkeypatch):
         return f"Task #{task_id}: planning the change — you'll approve it before anything changes."
     monkeypatch.setattr(tasks, "propose_change", propose)
     sink = Sink()
-    await main._dispatch(conv, f"Task {tid} also handle the amend path", sink, "whatsapp")
+    await main._dispatch(conv, f"Task {tid} also handle the amend path", sink, "teams")
     assert "approve it before anything changes" in sink.text
 
 
@@ -135,7 +135,7 @@ async def test_task_number_does_not_turn_external_action_into_code_feedback(monk
     monkeypatch.setattr(tasks, "refine", lambda *_a, **_k:
                         pytest.fail("external action resumed code"))
     text = f"task {tid} update the bug ticket status"
-    assert await main._dispatch(conv, text, Sink(), "whatsapp") == "chat turn"
+    assert await main._dispatch(conv, text, Sink(), "teams") == "chat turn"
     assert started == [text]
     assert store.get_task(tid)["status"] == "shipped"
     monkeypatch.setattr(tasks, "refine", actual_refine)
@@ -156,7 +156,7 @@ async def test_ci_question_does_not_edit_a_waiting_message_draft(monkeypatch):
 
     monkeypatch.setattr(tasks, "ci_report", report)
     sink = Sink()
-    await main._dispatch(conv, "CI status?", sink, "whatsapp")
+    await main._dispatch(conv, "CI status?", sink, "teams")
     assert "CI green" in sink.text
     assert loop.awaiting(conv["id"]) == draft
     loop.clear_awaiting(conv["id"])
@@ -217,7 +217,7 @@ async def test_jira_action_is_never_folded_into_a_code_task(monkeypatch, status)
     monkeypatch.setattr(tasks, "augment", lambda *_a, **_k:
                         pytest.fail("Jira action was buffered as code feedback"))
     text = "just update the transition and add PR in comment thats it"
-    assert await main._dispatch(conv, text, Sink(), "whatsapp") == "chat turn"
+    assert await main._dispatch(conv, text, Sink(), "teams") == "chat turn"
     assert launched == [text]
     assert store.get_task(tid)["status"] == status
 
@@ -237,7 +237,7 @@ async def test_jira_delivery_question_is_not_folded_into_a_live_task(monkeypatch
 
     monkeypatch.setattr(main, "_start_turn", brain)
     text = "does jira ticket updated and pr send to vinish also for review ?"
-    assert await main._dispatch(conv, text, Sink(), "whatsapp") == "chat turn"
+    assert await main._dispatch(conv, text, Sink(), "teams") == "chat turn"
     assert started == [text]
 
 
@@ -256,7 +256,7 @@ async def test_jira_instruction_and_followup_do_not_restart_completed_work(monke
         "and send it to Vinish for review",
         "does Jira ticket updated and PR send to Vinish also for review?",
     ):
-        await main._dispatch(conv, text, Sink(), "whatsapp")
+        await main._dispatch(conv, text, Sink(), "teams")
     assert len(seen) == 2
     assert store.get_task(tid)["status"] == "shipped"
     assert store.kv_get(f"task_addenda:{tid}") in ("", None)
@@ -271,7 +271,7 @@ async def test_named_task_does_not_swallow_jira_delivery_question(monkeypatch):
     monkeypatch.setattr(tasks, "ci_report", lambda *_a, **_k:
                         pytest.fail("Jira delivery is not a CI question"))
     text = f"task {tid}: did the Jira ticket transition and did Vinish get the PR?"
-    await main._dispatch(conv, text, Sink(), "whatsapp")
+    await main._dispatch(conv, text, Sink(), "teams")
     assert seen == [text]
     assert store.get_task(tid)["status"] == "shipped"
 
@@ -307,7 +307,7 @@ async def test_old_generic_jira_draft_cannot_be_sent_or_reinterpreted(monkeypatc
     monkeypatch.setattr(main, "_start_turn", lambda *_a: pytest.fail("brain sent Jira"))
     monkeypatch.setattr(ops, "run", lambda *_a: pytest.fail("unapproved Jira write"))
     sink = Sink()
-    await main._dispatch(conv, "send", sink, "whatsapp")
+    await main._dispatch(conv, "send", sink, "teams")
     assert "Nothing was sent" in sink.text
     assert loop.awaiting(conv["id"]) is None
 
@@ -340,7 +340,7 @@ async def test_newer_jira_prompt_cannot_approve_unrelated_pr_review(monkeypatch,
     monkeypatch.setattr(tasks, "refine", lambda *_a, **_k: pytest.fail("code reopened"))
     monkeypatch.setattr(main, "_start_turn", lambda *_a: pytest.fail("brain reinterpreted yes"))
     sink = Sink()
-    await main._dispatch(conv, "yes", sink, "whatsapp")
+    await main._dispatch(conv, "yes", sink, "teams")
     assert "Nothing was posted" in sink.text
     assert "Post review on PR #94?" in sink.text
     assert offers.pending().id == review.id
@@ -354,7 +354,7 @@ async def test_newer_jira_prompt_cannot_approve_unrelated_pr_review(monkeypatch,
         return "Review posted"
 
     monkeypatch.setattr(ops, "run", run)
-    await main._dispatch(conv, "yes", Sink(), "whatsapp")
+    await main._dispatch(conv, "yes", Sink(), "teams")
     assert sent == [review.op]
     assert offers.pending().op["name"] == "jira_comment"
     assert not offers.pending().shown
@@ -377,7 +377,7 @@ async def test_jira_operation_only_runs_after_its_exact_offer_is_shown(monkeypat
 
     monkeypatch.setattr(ops, "run", run)
     monkeypatch.setattr(main, "_start_turn", lambda *_a: pytest.fail("brain changed Jira"))
-    await main._dispatch(conv, "yes", Sink(), "whatsapp")
+    await main._dispatch(conv, "yes", Sink(), "teams")
     assert sent == [{"name": "jira_comment",
                      "args": {"key": "BEPTELIKOS-11174", "text": "PR #1466 is ready"}}]
     assert offers.pending() is None
@@ -529,7 +529,7 @@ async def test_feedback_reaches_a_running_task_and_is_remembered(monkeypatch):
     monkeypatch.setattr(memory, "remember", remember)
     monkeypatch.setattr(tasks, "ci_report", lambda *_a, **_k: pytest.fail("read as a status ask"))
     sink = Sink()
-    await main._dispatch(conv, f"task {task['id']} - {DOMAIN_FEEDBACK}", sink, "whatsapp")
+    await main._dispatch(conv, f"task {task['id']} - {DOMAIN_FEEDBACK}", sink, "teams")
     assert "FINANCE_MILESTONE" in (store.kv_get(f"task_addenda:{task['id']}") or "")
     assert "Saved it for future work" in sink.text
     assert kept and "FINANCE_MILESTONE" in kept[0] and "rememember" not in kept[0]
@@ -547,7 +547,7 @@ async def test_feedback_on_shipped_work_resumes_it(monkeypatch):
         return None
     monkeypatch.setattr(tasks, "_resume_worker", resumed)
     sink = Sink()
-    await main._dispatch(conv, f"task {tid} - {DOMAIN_FEEDBACK}, just do it", sink, "whatsapp")
+    await main._dispatch(conv, f"task {tid} - {DOMAIN_FEEDBACK}, just do it", sink, "teams")
     assert "continuing the open PR" in sink.text
     assert store.get_task(tid)["status"] == "running"
 
@@ -579,7 +579,7 @@ async def test_a_bare_task_number_continues_that_task(monkeypatch):
     sink = Sink()
     text = (f"in email CT fix {tid}, u shouldnt add booking jaas config and enable it , "
             "email not even using thne why we have to enable , remove that changes , fix it propelry")
-    assert await main._dispatch(conv, text, sink, "whatsapp") is None
+    assert await main._dispatch(conv, text, sink, "teams") is None
     # Same task — and a CT change is planned for his approval before it is made.
     assert planned and planned[0][0] == tid and "jaas" in planned[0][1]
     assert "plan" in sink.text
@@ -619,7 +619,7 @@ async def test_a_task_waiting_on_a_question_takes_his_message_as_the_answer(monk
     text = (f"task {t['id']} : no how it was earlier it has to be same, before it was not "
             "enabled then ideally u shouldnt, check how it was in develop if not enabled "
             "then wont then analyse nd tell me the exact issue")
-    assert await main._dispatch(conv, text, sink, "whatsapp") is None
+    assert await main._dispatch(conv, text, sink, "teams") is None
     assert answered and answered[0][0] == t["id"] and "develop" in answered[0][1]
     assert "feedback sent" in sink.text
     assert main._task_awaiting_answer(conv["id"], f"task {t['id']} what did you find?") is None

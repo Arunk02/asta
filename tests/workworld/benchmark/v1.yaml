@@ -54,7 +54,6 @@ categories:
     - {id: comm-two-conversations, scenario: two-people-waiting-are-two-conversations, outcome: "Two colleagues waiting are handled as two separate conversations."}
     - {id: comm-live-sounds-like-him, scenario: live-a-draft-sounds-like-him, outcome: "A real brain's drafted reply is short and in his voice."}
   calls:
-    - {id: call-heads-up-voice, scenario: something-he-would-rather-hear-is-said-out-loud, outcome: "A short heads-up can arrive as his assistant's voice."}
     - {id: call-greeting-first, scenario: null, outcome: "On joining a call, the greeting is spoken first, before any answer is generated."}
     - {id: call-one-voice, scenario: null, outcome: "One voice is chosen per call and does not change mid-call."}
     - {id: call-verified-joined, scenario: null, outcome: "A call is reported as joined only after the call state is verified, never on the click alone."}
@@ -64,6 +63,7 @@ categories:
     - {id: call-prep-brief, scenario: null, outcome: "Before a meeting, he gets a brief from the invite, the thread and the related work."}
     - {id: call-follow-ups-recorded, scenario: null, outcome: "After a meeting, each follow-up is recorded with its owner and reaches him once."}
     - {id: call-leaves-cleanly, scenario: null, outcome: "Leaving a call clears the in-call state, so notifications resume."}
+    - {id: call-unanswered-voice-note, scenario: null, tests: [tests/test_voice_note.py::test_the_call_is_hung_up_before_the_note_is_recorded, tests/test_voice_note.py::test_silence_is_never_sent, tests/test_voice_note.py::test_the_mic_is_borrowed_and_given_back], outcome: "A call nobody answers leaves a short Teams voice note, recorded after hanging up, never silence, with the mic given back."}
   memory:
     - {id: mem-docs-answer, scenario: a-flow-question-is-answered-from-his-own-documents, outcome: "A flow question is answered from his documents."}
     - {id: mem-unknown-says-so, scenario: what-it-does-not-know-it-says, outcome: "A question his documents do not cover is answered with 'nothing covers this'."}

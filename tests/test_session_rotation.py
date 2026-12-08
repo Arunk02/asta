@@ -83,7 +83,7 @@ def test_a_call_over_the_cap_retires_the_session_before_the_next_message(monkeyp
     conv = store.create_conversation("claude_cli", None)
     store.kv_set(f"claude_session:{conv['id']}", "sid-grown")
     asyncio.run(main._run_turn_cli(_Sink(), conv, "hi", _brain(150_000), "claude_cli",
-                                   channel="whatsapp"))
+                                   channel="teams"))
     assert not (store.kv_get(f"claude_session:{conv['id']}") or "").strip()
     assert store.kv_get(f"session_recap:{conv['id']}") == "1"
     assert quiet_digest == [f"digest:{conv['id']}"]
@@ -153,10 +153,10 @@ def test_a_fresh_session_is_never_retired_for_being_its_own_size(monkeypatch, qu
     monkeypatch.setenv("ASTA_SESSION_MAX_TOKENS", "70000")
     conv = store.create_conversation("claude_cli", None)
     asyncio.run(main._run_turn_cli(_Sink(), conv, "hi", _brain(85_000), "claude_cli",
-                                   channel="whatsapp"))
+                                   channel="teams"))
     store.kv_set(f"claude_session:{conv['id']}", "sid-new")     # the CLI saved its session
     asyncio.run(main._run_turn_cli(_Sink(), conv, "and?", _brain(88_000), "claude_cli",
-                                   channel="whatsapp"))
+                                   channel="teams"))
     assert store.kv_get(f"claude_session:{conv['id']}") == "sid-new"
     assert quiet_digest == []
 

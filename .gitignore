@@ -24,12 +24,6 @@ guardrails.md
 # Facts and episode digests reference internal tickets, services and colleagues.
 memory/
 
-# ─── WhatsApp bridge ─────────────────────────────────────────────────────────
-# auth/ is the Baileys session credential store — publishing this auth state
-# would hand over the linked WhatsApp account. config.json holds a phone number.
-whatsapp/auth/
-whatsapp/config.json
-
 # ─── Machine-local skill symlinks ────────────────────────────────────────────
 # skills/*.md are symlinks into external repos on this laptop; the targets don't
 # exist anywhere else, and the link paths leak internal repo layout.
@@ -65,8 +59,6 @@ npmcache/
 scratch/
 tmp/
 
-# The WhatsApp bridge's last-handled message time (machine state).
-whatsapp/state.json
 !skills/debugging.md
 
 # Learned-from-test skills moved aside (restore by moving back)

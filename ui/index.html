@@ -79,7 +79,7 @@
         <span class="dim">plan gate → your approval → implement → review the diff → you say ship</span>
       </div>
       <div class="card" id="task-card">
-        <h2>Background tasks <span class="dim">(parallel workers — you're notified on WhatsApp/Telegram when each finishes)</span></h2>
+        <h2>Background tasks <span class="dim">(parallel workers — you're notified on Teams when each finishes)</span></h2>
         <div id="task-list"><p class="dim">No background tasks yet. Ask in chat: “delegate a task to …”.</p></div>
       </div>
       <div class="card" id="legacy-card" hidden>
@@ -138,29 +138,6 @@
               <span id="ws-add-msg" class="dim"></span>
             </div>
           </div>
-        </div>
-
-        <div class="card">
-          <h2>WhatsApp</h2>
-          <p id="wa-state" class="dim">checking bridge…</p>
-          <div id="wa-qr-wrap" class="hidden">
-            <p>Scan in WhatsApp → Settings → Linked devices:</p>
-            <img id="wa-qr" alt="WhatsApp pairing QR">
-          </div>
-          <div class="field">
-            <label><input type="checkbox" id="wa-enabled"> WhatsApp channel enabled</label>
-          </div>
-          <div class="field">
-            <label for="wa-jid">Chat JID <span class="dim">(the chat Asta talks in — leave empty for the bot number's own “Message yourself” chat)</span></label>
-            <input id="wa-jid" type="text" placeholder="empty = Message-yourself chat">
-          </div>
-          <div class="field">
-            <button id="wa-save">Save</button>
-            <span id="wa-save-msg" class="dim"></span>
-          </div>
-          <p class="dim">Pair with the <b>second (dedicated) number</b> — scan the QR from that
-          phone/account. Your personal WhatsApp then just chats with it like a normal contact;
-          save it as “<span class="wake-name">Asta</span>” in your contacts.</p>
         </div>
 
         <div class="card">

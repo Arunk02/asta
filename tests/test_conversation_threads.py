@@ -46,7 +46,7 @@ def test_one_thread_per_person_per_channel():
     a = threads.open("teams", "Navya R", chat="Navya R", now=100.0)
     b = threads.open("teams", "Navya R", chat="Navya R", now=200.0)
     assert a["id"] == b["id"] == "teams:Navya R"
-    assert threads.open("whatsapp", "Navya R", now=200.0)["id"] != a["id"]
+    assert threads.open("telegram", "Navya R", now=200.0)["id"] != a["id"]
 
 
 def test_a_closed_thread_reopens_when_they_write_again_before_it_dissolves():
@@ -819,7 +819,7 @@ def test_more_from_them_while_their_draft_waits_replaces_the_draft(rail, monkeyp
     monkeypatch.setattr(notify, "notify", _told)
     chat, thread = "Priya Nair", "teams:Priya Nair"
     conv = store.create_conversation(model="claude_cli", workspace=None)
-    store.kv_set("wa_conversation", conv["id"])
+    store.kv_set("teams_channel_conversation", conv["id"])
     t = store.create_task("Priya asked: that one way thing merged?", "analysis",
                           "Priya Nair is asking Arun: that one way thing merged?", None, chat)
     store.update_task(t["id"], status="done", result="ANALYSIS:\nx\nREPLY:\nYeah merged",

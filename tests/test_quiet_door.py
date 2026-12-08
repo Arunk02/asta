@@ -31,7 +31,7 @@ def phone(monkeypatch):
     async def tg(text, *a, **k):
         return False
 
-    monkeypatch.setattr(notify, "wa_send", wa)
+    monkeypatch.setattr(notify, "phone_send", wa)
     monkeypatch.setattr(notify.telegram, "send", tg)
     return sent
 
@@ -67,7 +67,7 @@ def test_a_quiet_rule_holds_every_way_to_his_phone(phone):
 def test_his_own_reminder_rings_through_quiet_time(phone):
     _quiet_for(3600)
     out = asyncio.run(notify.notify("⏰ Reminder: call the plumber", "reminder", asked=True))
-    assert phone == ["⏰ Reminder: call the plumber"] and out["whatsapp"]
+    assert phone == ["⏰ Reminder: call the plumber"] and out["teams"]
 
 
 def test_when_the_quiet_ends_everything_arrives_as_one_summary(phone):

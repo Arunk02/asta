@@ -45,7 +45,7 @@ def waiting(monkeypatch):
 
 
 def _say(conv, text):
-    asyncio.run(main._dispatch(conv, text, _Sink(), "whatsapp"))
+    asyncio.run(main._dispatch(conv, text, _Sink(), "teams"))
 
 
 def _refused() -> bool:

@@ -146,7 +146,7 @@ def test_it_is_answered_before_any_brain_on_every_channel(mac, monkeypatch):
     async def no_brain(*a, **k):
         raise AssertionError("a brain was asked")
     monkeypatch.setattr(main, "_start_turn", no_brain)
-    assert asyncio.run(main._dispatch(conv, "I'm leaving, stay awake", _Sink(), "whatsapp")) is None
+    assert asyncio.run(main._dispatch(conv, "I'm leaving, stay awake", _Sink(), "teams")) is None
     assert any("Away mode on" in (e.get("text") or "") for e in out)
 
 

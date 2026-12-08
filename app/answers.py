@@ -152,8 +152,9 @@ def split(result: str) -> tuple[str, str]:
 
 
 def phone_conversation() -> str:
-    """Where he answers from: his WhatsApp conversation, else Telegram's."""
-    return (store.kv_get("wa_conversation") or store.kv_get("telegram_conversation") or "").strip()
+    """Where he answers from: his Teams channel conversation, else Telegram's."""
+    from . import teams_channel
+    return (teams_channel.conversation_id() or store.kv_get("telegram_conversation") or "").strip()
 
 
 #: A need that starts with what to do.
@@ -654,7 +655,7 @@ def _set_aside(cid: str, draft: dict) -> None:
     store.add_ui_message(cid, "assistant",
                          f"Set aside, NOT sent — your draft to {to}:\n\n{what}\n\n"
                          "Say \"send it to them\" if you still want it to go.",
-                         {"via": "answer", "channel": "whatsapp"})
+                         {"via": "answer", "channel": "teams"})
     store.record_outcome("answer", "draft set aside", subject=to[:80],
                          detail=what[:200])
 
@@ -924,7 +925,7 @@ async def _show(cid: str, intent: dict) -> bool:
     if waiting:
         text += f"\n\n({waiting} more waiting after this one.)"
     # In the conversation too, so "change the second line" has something to refer to.
-    store.add_ui_message(cid, "assistant", text, {"via": "answer", "channel": "whatsapp"})
+    store.add_ui_message(cid, "assistant", text, {"via": "answer", "channel": "teams"})
     store.record_outcome("answer", "presented", subject=str(intent.get("task_id") or ""),
                          detail=f"{intent['who']}: {intent.get('need', '')}"[:200])
     await notify.notify(text, "answer", urgency="direct", considered=True, asks=True)
@@ -1147,7 +1148,7 @@ async def next_after(cid: str = "") -> bool:
                               for g in gone if g.get("what"))
         if drafts:
             store.add_ui_message(cid, "assistant", "Unsent drafts, retired:\n\n" + drafts,
-                                 {"via": "answer", "channel": "whatsapp"})
+                                 {"via": "answer", "channel": "teams"})
         await notify.notify(f"🗂 Didn't send these — too old now, or left unanswered: {names}. "
                             "Tell me if you still want one to go out.",
                             "answer", urgency="ambient", considered=True)

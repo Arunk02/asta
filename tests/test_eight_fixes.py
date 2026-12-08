@@ -473,24 +473,3 @@ def test_a_meeting_that_merely_mentions_cancelling_stays():
 
 # --- 8. the same sentence every time ------------------------------------------------------------
 
-def test_a_turn_with_nothing_to_report_sends_no_filler_line():
-    """It used to be one sentence per kind of ask; since 1 Oct it is none at all.
-    "Working" is shown by the bridge — 👀 on his message, "typing…" — and the
-    only line sent is one that says something: the task it started."""
-    from app import main
-    said = {main._working_note("none", t) for t in (
-        "can you debug why the booking failed",
-        "review the PR comments in 1409",
-        "production is down for bulk booking")}
-    assert said == {""}
-
-
-def test_it_names_the_task_it_just_started():
-    from app import main
-    conv = store.create_conversation(model="copilot", workspace=None)
-    task = store.create_task("Implement transportAssetPriority mapping",
-                             "code", "do it", None)
-    tid = task["id"]
-    tasks.link_task(conv["id"], tid)
-    note = main._working_note(conv["id"], "implement it")
-    assert f"#{tid}" in note and "transportAssetPriority" in note

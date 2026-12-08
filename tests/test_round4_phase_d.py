@@ -91,7 +91,7 @@ def phone(monkeypatch):
     """His WhatsApp conversation, and a recorder for what reaches his phone."""
     from app import loop, notify
     cid = store.create_conversation("claude", None)["id"]
-    store.kv_set("wa_conversation", cid)
+    store.kv_set("teams_channel_conversation", cid)
     pushed = []
 
     async def _notify(text, level="info", urgency="direct", *a, **k):

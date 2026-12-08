@@ -1,4 +1,4 @@
-"""Notifications: stored for the UI bell, and fanned out to WhatsApp + Telegram."""
+"""Notifications: stored for the UI bell, and pushed to his phone through Teams."""
 
 from __future__ import annotations
 
@@ -9,123 +9,7 @@ import os
 import re
 import time
 
-import httpx
-
-from . import store, telegram, wa_format
-
-
-def bridge_url() -> str:
-    return os.environ.get("WA_BRIDGE_URL", "http://127.0.0.1:8323")
-
-
-WA_SEND_TIMEOUT = float(os.environ.get("ASTA_WA_SEND_TIMEOUT", "60"))
-
-
-async def wa_send(text: str, done: bool = False) -> bool:
-    """Push a message through the WhatsApp bridge; False if bridge is down/unpaired.
-
-    Markup is converted at this boundary, not by callers. WhatsApp is the only
-    channel that needs it and every caller writes markdown, so doing it here is
-    the difference between one conversion and thirty missed ones — the plan
-    pushes had been arriving with `**bold**` spelled out in literal asterisks.
-    """
-    try:
-        # The bridge waits out a dropped connection (up to ~55 s) instead of
-        # failing — the link drops 60-70 times a day and is back in seconds.
-        async with httpx.AsyncClient(timeout=WA_SEND_TIMEOUT) as c:
-            r = await c.post(
-                f"{bridge_url()}/send",
-                json={"text": wa_format.for_whatsapp(text), "done": bool(done)},
-                headers={"Authorization": "Bearer " + os.environ.get("ASTA_TOKEN", "")},
-            )
-            if r.status_code == 200:
-                with contextlib.suppress(Exception):
-                    _note_on_phone(text)
-            return r.status_code == 200
-    except Exception:
-        return False
-
-
-async def wa_done(ok: bool = True) -> bool:
-    """The turn he is waiting on is over: the bridge stops "typing…" and turns
-    the 👀 on his message into ✅ (or ⚠️). For a turn that ended with nothing
-    left to say — the answer went out another way."""
-    try:
-        async with httpx.AsyncClient(timeout=10) as c:
-            r = await c.post(f"{bridge_url()}/done", json={"ok": bool(ok)},
-                             headers={"Authorization": "Bearer " + os.environ.get("ASTA_TOKEN", "")})
-            return r.status_code == 200
-    except Exception:
-        return False
-
-
-async def wa_document(path: str, caption: str = "") -> bool:
-    """Send a FILE to his phone. False when the bridge is down or unpaired."""
-    import httpx
-    from . import rehearsal
-    if rehearsal.active():
-        store.add_notification(f"(rehearsal, not sent to phone) file {path}: {caption}", "info")
-        return True
-    try:
-        async with httpx.AsyncClient(timeout=WA_SEND_TIMEOUT + 60) as c:
-            r = await c.post(f"{bridge_url()}/send-document",
-                             headers={"Authorization": f"Bearer {os.environ.get('ASTA_TOKEN', '')}"},
-                             json={"path": str(path), "caption": caption})
-        return bool(r.status_code == 200 and (r.json() or {}).get("ok"))
-    except Exception:                                           # noqa: BLE001
-        return False
-
-
-async def wa_voice(path: str, seconds: int = 1) -> bool:
-    """Send a voice note (PTT) to his phone. False when the bridge will not take it."""
-    import httpx
-    try:
-        async with httpx.AsyncClient(timeout=WA_SEND_TIMEOUT + 60) as c:
-            r = await c.post(f"{bridge_url()}/send-voice",
-                             headers={"Authorization": f"Bearer {os.environ.get('ASTA_TOKEN', '')}"},
-                             json={"path": str(path), "seconds": int(seconds)})
-        return bool(r.status_code == 200 and (r.json() or {}).get("ok"))
-    except Exception:                                           # noqa: BLE001
-        return False
-
-
-async def wa_status() -> dict:
-    try:
-        async with httpx.AsyncClient(timeout=3) as c:
-            r = await c.get(f"{bridge_url()}/status", headers={
-                "Authorization": "Bearer " + os.environ.get("ASTA_TOKEN", "")})
-            r.raise_for_status()
-            return r.json()
-    except Exception:
-        return {"up": False, "paired": False}
-
-
-async def wa_create_group(name: str) -> dict | None:
-    """Ask the bridge to create the dedicated assistant group chat; None if bridge down."""
-    try:
-        async with httpx.AsyncClient(timeout=15) as c:
-            r = await c.post(
-                f"{bridge_url()}/create-group",
-                json={"name": name},
-                headers={"Authorization": "Bearer " + os.environ.get("ASTA_TOKEN", "")},
-            )
-            return r.json()
-    except Exception:
-        return None
-
-
-async def wa_config(changes: dict) -> dict | None:
-    """Push config (enabled / allowed_jid) to the bridge; None if bridge is down."""
-    try:
-        async with httpx.AsyncClient(timeout=5) as c:
-            r = await c.post(
-                f"{bridge_url()}/config",
-                json=changes,
-                headers={"Authorization": "Bearer " + os.environ.get("ASTA_TOKEN", "")},
-            )
-            return r.json() if r.status_code == 200 else None
-    except Exception:
-        return None
+from . import store, telegram
 
 
 HELD_KEY = "held_ambient_notifications"
@@ -200,7 +84,7 @@ def _note_on_phone(text: str) -> None:
 
 
 def note_reply(text: str) -> None:
-    """A chat reply that went back to his phone (the bridge's HTTP answer)."""
+    """A chat reply that went back to his phone."""
     with contextlib.suppress(Exception):
         if (text or "").strip():
             _note_on_phone(text)
@@ -269,6 +153,22 @@ def _hold(text: str, keys=()) -> None:
     store.kv_set(HELD_KEY, json.dumps(held[-HELD_MAX:]))
 
 
+async def phone_send(text: str, done: bool = False) -> bool:
+    """His phone: the Teams channel (app/teams_channel.py). The one door every
+    push and every phone reply goes through. False if it did not land."""
+    from . import teams_channel
+    return await teams_channel.send(text)
+
+
+async def phone_file(path: str, caption: str = "") -> bool:
+    """A file to his phone, into the Teams channel chat. False if it did not land."""
+    from . import rehearsal, teams_channel
+    if rehearsal.active():
+        store.add_notification(f"(rehearsal, not sent to phone) file {path}: {caption}", "info")
+        return True
+    return await teams_channel.send_file(path, caption)
+
+
 async def deliver(text: str, *, force: bool = False, keys: tuple = (),
                   retry: bool = True) -> dict:
     """Actually put it on his phone, and remember that something just went out.
@@ -285,18 +185,15 @@ async def deliver(text: str, *, force: bool = False, keys: tuple = (),
     from . import budget, delivery
     if not force and quiet_rule() is not None:
         _keep_for_quiet(text, "batch", keys)
-        return {"bell": True, "held": True, "quiet": True, "whatsapp": False, "telegram": False,
-                "teams": False}
-    from . import teams_channel
-    wa = await wa_send(text)
+        return {"bell": True, "held": True, "quiet": True, "teams": False, "telegram": False}
+    tm = await phone_send(text)
     tg = await telegram.send(text)
-    tm = await teams_channel.send(text)
-    pushed = wa or tg or tm
+    pushed = tm or tg
     # Recorded after the send, as what happened: "pushed" used to be written
     # before it, so four failed tries of one batch counted as four buzzes.
     store.record_outcome("notify", "pushed" if pushed else "push_failed", detail=text[:120])
-    if (tg or tm) and not wa:
-        _note_on_phone(text)
+    if tg and not tm:
+        _note_on_phone(text)          # teams_channel.send notes its own
     delivery.note_sent()
     budget.note_push()          # one buzz, one unit — a batch of four costs one
     if not pushed:
@@ -304,7 +201,7 @@ async def deliver(text: str, *, force: bool = False, keys: tuple = (),
                      json.dumps({"at": time.time(), "text": text[:120]}))
         if retry:
             _queue_missed(text)
-    return {"bell": True, "held": False, "whatsapp": wa, "telegram": tg, "teams": tm}
+    return {"bell": True, "held": False, "teams": tm, "telegram": tg}
 
 
 # --- what never reached his phone -------------------------------------------------
@@ -368,15 +265,15 @@ async def resend_missed(now: float | None = None) -> bool:
             lines.append(f"• …and {len(short) - 10} more")
         if stale:
             lines.append(f"({stale} older one{'s' if stale != 1 else ''} in the app)")
-        messages.append(("📬 These didn't reach your phone when they happened — WhatsApp was down:\n"
+        messages.append(("📬 These didn't reach your phone when they happened — your phone channel was down:\n"
                          + "\n".join(lines), short))
     for i in whole:
-        messages.append((f"📬 Missed at {_when(i)} — WhatsApp was down:\n\n{i['text']}", [i]))
+        messages.append((f"📬 Missed at {_when(i)} — your phone channel was down:\n\n{i['text']}", [i]))
     unsent = []
     for body, carried in messages:
-        wa = await wa_send(body)
-        tg = False if wa else await telegram.send(body)
-        if not (wa or tg):
+        tm = await phone_send(body)
+        tg = False if tm else await telegram.send(body)
+        if not (tm or tg):
             unsent += carried
     store.kv_set(MISSED_KEY, json.dumps(unsent))
     if unsent:
@@ -402,7 +299,7 @@ async def notify(text: str, level: str = "info", urgency: str = "direct",
                  priority: int | None = None, *, source: str = "",
                  key: str = "", considered: bool = False, asked: bool = False,
                  keys: tuple | list = (), asks: bool = False, kind: str = "") -> dict:
-    """Record for the UI bell and fan out to WhatsApp + Telegram.
+    """Record for the UI bell and push to his phone (Teams, Telegram).
 
     urgency="direct"  — someone is actually addressing Arun (1:1 message, @mention,
         mail to him), or he asked for it. Always delivered immediately.
@@ -424,7 +321,7 @@ async def notify(text: str, level: str = "info", urgency: str = "direct",
     if rehearsal.active():
         # A live test's pushes are the test's, not news for his phone.
         return {"bell": True, "held": False, "rehearsal": True,
-                "whatsapp": False, "telegram": False}
+                "teams": False, "telegram": False}
     keys = tuple(keys or ()) + ((key,) if key else ())
     # "Don't send hedwig alerts": a rule he made about what reaches his phone.
     # Checked here, the one door every push goes through, for every alert feed
@@ -437,13 +334,13 @@ async def notify(text: str, level: str = "info", urgency: str = "direct",
             store.record_outcome("notify", "muted by his rule", subject=f"R{muted.id}",
                                  detail=text[:160])
             return {"bell": True, "held": False, "muted": muted.id,
-                    "whatsapp": False, "telegram": False}
+                    "teams": False, "telegram": False}
     if not asked and already_on_phone(text):
         # A reminder he set may ring the same words again; nothing else may.
         store.record_outcome("attention", "already on his phone — not repeated",
                              detail=text[:160])
         return {"bell": True, "held": False, "duplicate": True,
-                "whatsapp": False, "telegram": False}
+                "teams": False, "telegram": False}
 
     # The ledger decides WHETHER, the same way `delivery` below decides WHEN.
     # It used to be consulted by three call sites out of fifty-six, so the
@@ -476,7 +373,7 @@ async def notify(text: str, level: str = "info", urgency: str = "direct",
             # Recorded, and deliberately not pushed. The bell above still has it,
             # so nothing is lost — it simply does not buzz twice for one thing.
             return {"bell": True, "held": False, "suppressed": True,
-                    "whatsapp": False, "telegram": False}
+                    "teams": False, "telegram": False}
 
     # His quiet time — a rule he made ("weekends off, summarise on Monday"). It
     # outranks everything below it, breakage included: he is off. What arrives
@@ -490,11 +387,11 @@ async def notify(text: str, level: str = "info", urgency: str = "direct",
         from . import digest
         digest.add(text, source=level, why="nothing needed from you", keys=keys)
         store.record_outcome("notify", "fyi to digest", subject=level, detail=text[:120])
-        return {"bell": True, "held": True, "digested": True, "whatsapp": False, "telegram": False}
+        return {"bell": True, "held": True, "digested": True, "teams": False, "telegram": False}
     if quiet_rule() is not None:
         if not asked and not (level in HIS_WORK and talking_to_asta()):
             _keep_for_quiet(text, level, keys)
-            return {"bell": True, "held": True, "quiet": True, "whatsapp": False, "telegram": False}
+            return {"bell": True, "held": True, "quiet": True, "teams": False, "telegram": False}
         # Straight out, past the batch: nothing else is going to his phone today
         # for it to ride along with, and the door itself would hold it.
         return await deliver(text, force=True, keys=keys)
@@ -504,7 +401,7 @@ async def notify(text: str, level: str = "info", urgency: str = "direct",
     with contextlib.suppress(Exception):
         from . import voice_mode
         if await voice_mode.update(text, level, urgency):
-            return {"bell": True, "spoken": True, "whatsapp": False, "telegram": False}
+            return {"bell": True, "spoken": True, "teams": False, "telegram": False}
 
     from . import budget, delivery
     # The day's budget of interruptions. Breakage and things he is blocked on are
@@ -514,21 +411,21 @@ async def notify(text: str, level: str = "info", urgency: str = "direct",
         from . import digest
         digest.add(text, source=level, why="past today's budget of interruptions", keys=keys)
         return {"bell": True, "held": True, "digested": True,
-                "whatsapp": False, "telegram": False}
+                "teams": False, "telegram": False}
     # Night first, because it outranks every other reason to speak. Held items
     # wait for morning rather than for him to walk away — at 2am he has already
     # walked away, and a departure-released hold would fire instantly.
     if delivery.hold_for_quiet(urgency, priority):
         _hold(text, keys)
-        return {"bell": True, "held": True, "whatsapp": False, "telegram": False}
+        return {"bell": True, "held": True, "teams": False, "telegram": False}
     # A direct Teams message while he is at the laptop: he may be answering it
-    # in Teams right now, and a WhatsApp push a minute later is the same news
+    # in Teams right now, and a phone push a minute later is the same news
     # twice. It waits a moment, and goes only if he has not answered.
     if level == "teams" and urgency == "direct" and keys and REPLY_GRACE > 0:
         from . import presence
         if await presence.at_laptop():
             _hold_for_reply(text, keys)
-            return {"bell": True, "held": True, "grace": True, "whatsapp": False, "telegram": False}
+            return {"bell": True, "held": True, "grace": True, "teams": False, "telegram": False}
     if urgency == "ambient":
         from . import presence
         if await presence.at_laptop():
@@ -545,7 +442,7 @@ async def notify(text: str, level: str = "info", urgency: str = "direct",
                 # shape of lie this module was written to end.
                 return {"bell": True, **await flush_held(reason="waited long enough")}
             store.kv_set(HELD_KEY, json.dumps(held))
-            return {"bell": True, "held": True, "whatsapp": False, "telegram": False}
+            return {"bell": True, "held": True, "teams": False, "telegram": False}
     # Something went out moments ago and this is not breakage: let it ride along
     # with the next flush. One buzz carrying four items beats four buzzes.
     # Never for something that ASKS him (a draft to send, a plan to approve, an
@@ -555,7 +452,7 @@ async def notify(text: str, level: str = "info", urgency: str = "direct",
     if not asks and delivery.should_batch(priority):
         delivery.buffer(text)
         return {"bell": True, "held": True, "batched": True,
-                "whatsapp": False, "telegram": False}
+                "teams": False, "telegram": False}
     return await deliver(text)
 
 
@@ -564,12 +461,9 @@ async def live_push_channels() -> list[str]:
     just configured). Used to tell the truth at the moment a reminder is set,
     rather than promising delivery that cannot happen."""
     out: list[str] = []
-    try:
-        st = await wa_status()
-        if st.get("up") and st.get("paired"):
-            out.append("WhatsApp")
-    except Exception:
-        pass
+    from . import teams_channel
+    if teams_channel.enabled():
+        out.append("Teams")
     if telegram.enabled() and telegram.chat_id():
         out.append("Telegram")
     return out
@@ -580,7 +474,7 @@ async def flush_held(reason: str = "while you were at the laptop") -> dict:
 
     Returns what actually happened, and puts the batch BACK when nothing reached
     him. The queue used to be cleared before the send and both results thrown
-    away, so a flush with WhatsApp unpaired and Telegram unbound deleted the
+    away, so a flush with every phone channel down deleted the
     whole batch and reported success to a caller that then told him it was
     delivered. Held items are the ones deliberately kept back — losing those is
     losing the only copy of something Asta chose not to say at the time.
@@ -593,7 +487,7 @@ async def flush_held(reason: str = "while you were at the laptop") -> dict:
     # releasing on departure would fire the moment he goes to bed, which is the
     # exact opposite of what holding it was for.
     if not held or delivery.quiet_now():
-        return {"held": bool(held), "whatsapp": False, "telegram": False}
+        return {"held": bool(held), "teams": False, "telegram": False}
     store.kv_set(HELD_KEY, "[]")
     # Anything he has answered while it waited is his already — dropped, not
     # pushed after the fact. Only the Teams grace and quiet holds did this.
@@ -604,22 +498,21 @@ async def flush_held(reason: str = "while you were at the laptop") -> dict:
                                  detail=(it.get("text") or "")[:160])
     held = _fresh(still, lambda it: it.get("text") or "")
     if not held:
-        return {"held": False, "whatsapp": False, "telegram": False, "answered": True}
+        return {"held": False, "teams": False, "telegram": False, "answered": True}
     texts = [it["text"] for it in held]
     head = f"🔕 Held ({len(texts)}) — {reason}:\n\n"
     body = "\n\n".join(texts[-10:])
     if len(texts) > 10:
         body += f"\n\n(+{len(texts) - 10} more in the app)"
     # Through the one door: quiet rules hold it, the budget counts it — this
-    # flush used to send straight to WhatsApp, past both.
+    # flush used to send straight to his phone, past both.
     out = await deliver(head + body, retry=False)   # kept in HELD_KEY on failure instead
     if out.get("quiet"):
-        return {"held": True, "whatsapp": False, "telegram": False}
-    if not (out["whatsapp"] or out["telegram"] or out.get("teams")):
+        return {"held": True, "teams": False, "telegram": False}
+    if not (out["teams"] or out["telegram"]):
         store.kv_set(HELD_KEY, json.dumps(held[-HELD_MAX:]))   # nothing landed — keep it
-        return {"held": True, "whatsapp": False, "telegram": False}
-    return {"held": False, "whatsapp": out["whatsapp"], "telegram": out["telegram"],
-            "teams": out.get("teams", False)}
+        return {"held": True, "teams": False, "telegram": False}
+    return {"held": False, "teams": out["teams"], "telegram": out["telegram"]}
 
 
 async def held_watch_loop() -> None:

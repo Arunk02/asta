@@ -98,7 +98,7 @@ def test_the_card_says_why_a_go_ahead_still_waits(monkeypatch):
     async def doc(*a, **k):
         return True
     monkeypatch.setattr(notify, "notify", push)
-    monkeypatch.setattr(notify, "wa_document", doc)
+    monkeypatch.setattr(notify, "phone_file", doc)
     tid = _task()
     go.on_spawn(tid, "share the plan with a colleague, get an approval and raise the PR")
     asyncio.run(tasks.announce_plan(tid, store.get_task(tid), SMALL))

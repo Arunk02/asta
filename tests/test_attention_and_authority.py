@@ -47,7 +47,7 @@ def test_past_the_budget_it_goes_to_the_digest(monkeypatch):
     async def tg(text, *a, **k):
         return True
 
-    monkeypatch.setattr(notify, "wa_send", wa)
+    monkeypatch.setattr(notify, "phone_send", wa)
     monkeypatch.setattr(notify.telegram, "send", tg)
     # Asta's own announcements are what the budget is for. His OWN work — a
     # task's plan, its DONE, CI on his PR — is never budgeted (30 Sep).
@@ -135,7 +135,7 @@ def test_the_digest_goes_out_once_per_slot(monkeypatch):
 
     async def deliver(text):
         sent.append(text)
-        return {"whatsapp": True}
+        return {"teams": True}
 
     monkeypatch.setattr(notify, "deliver", deliver)
     midday = time.mktime(time.strptime("2026-09-16 13:30", "%Y-%m-%d %H:%M"))
@@ -233,7 +233,7 @@ def test_the_digest_also_reaches_the_bell(monkeypatch):
     from app import notify
 
     async def deliver(text):
-        return {"whatsapp": True}
+        return {"teams": True}
 
     monkeypatch.setattr(notify, "deliver", deliver)
     digest.add("Change CHG1 scheduled", source="IT Service Desk")

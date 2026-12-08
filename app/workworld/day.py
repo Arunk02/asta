@@ -210,7 +210,7 @@ async def run(seed: int = 20260911, count: int = 150, batch: int = 6) -> DayResu
                              "preview": ev.text, "unread": True, "when": "now"})
             elif ev.kind == "his":
                 await flush()
-                turn = await main._dispatch(conv, ev.text, sink, "whatsapp")
+                turn = await main._dispatch(conv, ev.text, sink, "teams")
                 if turn is not None:
                     with contextlib.suppress(Exception):
                         await turn

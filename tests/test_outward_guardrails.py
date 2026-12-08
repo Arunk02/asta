@@ -71,7 +71,7 @@ def test_post_with_nothing_recorded_is_answered_not_improvised(monkeypatch):
     monkeypatch.setattr(main, "_start_turn", lambda c, t, s, ch: brain.append(t))
     conv = store.create_conversation("claude_cli", None)
     sink = Sink()
-    asyncio.run(main._dispatch(conv, "PR 4321 post it", sink, "whatsapp"))
+    asyncio.run(main._dispatch(conv, "PR 4321 post it", sink, "teams"))
     said = " ".join(p.get("text") or "" for p in sink.sent)
     assert "isn't waiting any more" in said and "review PR 4321" in said and not brain
 

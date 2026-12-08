@@ -202,7 +202,7 @@ def test_a_toolless_turn_says_so_and_is_queued(monkeypatch):
     monkeypatch.setattr(main.agent_mod, "get_model", boom)
     conv = store.create_conversation(model="local", workspace=None)
     asyncio.run(main._run_turn_streaming(Out(), conv, "send to Komal the review comments",
-                                         "local", "whatsapp"))
+                                         "local", "teams"))
     assert sent and "can't look anything up" in sent[0]["text"]
     queued = json.loads(store.kv_get(main._REDO_KEY))
     assert queued[0]["text"] == "send to Komal the review comments"
@@ -211,7 +211,7 @@ def test_a_toolless_turn_says_so_and_is_queued(monkeypatch):
 def test_queued_work_is_redone_when_a_brain_with_tools_is_back(monkeypatch):
     from app import main
     conv = store.create_conversation(model="local", workspace=None)
-    main._queue_redo(conv["id"], "check booking H7QKN8NGN9R in prod", "whatsapp")
+    main._queue_redo(conv["id"], "check booking H7QKN8NGN9R in prod", "teams")
     ran, pushed = [], []
 
     async def dispatch(c, text, sink, channel):
@@ -230,7 +230,7 @@ def test_queued_work_is_redone_when_a_brain_with_tools_is_back(monkeypatch):
             raise asyncio.CancelledError
 
     monkeypatch.setattr(main, "_dispatch", dispatch)
-    monkeypatch.setattr(main.notify, "wa_send", wa_send)
+    monkeypatch.setattr(main.notify, "phone_send", wa_send)
     monkeypatch.setattr(main, "_tool_brain_up", lambda: True)
     monkeypatch.setattr(main.asyncio, "sleep", one_pass)
     monkeypatch.setattr(main, "_channel_model", lambda c: "claude_cli")
@@ -567,7 +567,7 @@ def test_a_toolless_turn_gives_the_note_and_no_answer(monkeypatch):
     monkeypatch.setattr(main.agent_mod, "get_model", must_not_run)
     conv = store.create_conversation(model="local", workspace=None)
     asyncio.run(main._run_turn_streaming(Out(), conv, "dont send any message to anyone",
-                                         "local", "whatsapp"))
+                                         "local", "teams"))
     assert sent[0]["type"] == "note" and "can't look anything up" in sent[0]["text"]
     assert sent[-1]["type"] == "done"
 
@@ -582,7 +582,7 @@ def test_an_fyi_never_reaches_his_phone(monkeypatch):
         pushed.append(text)
         return True
 
-    monkeypatch.setattr(notify_mod, "wa_send", wa)
+    monkeypatch.setattr(notify_mod, "phone_send", wa)
     monkeypatch.setattr(digest, "add", lambda text, **k: digested.append(text))
     out = asyncio.run(notify_mod.notify("· 💬 Teams — FYI, nothing needed from you (2):\n• x",
                                         "teams", urgency="fyi"))

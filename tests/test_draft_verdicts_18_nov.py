@@ -45,7 +45,7 @@ def _draft(what=DRAFT, to="Ravi Menon", task_id=901, **extra):
 def phone(monkeypatch):
     conv = store.create_conversation(model="claude_cli", workspace=None)
     conv["model"] = "claude_cli"
-    store.kv_set("wa_conversation", conv["id"])
+    store.kv_set("teams_channel_conversation", conv["id"])
     out = {"conv": conv, "prompts": [], "sends": [], "pushes": []}
 
     def start(c, prompt, sink, channel):
@@ -74,7 +74,7 @@ def phone(monkeypatch):
 
 def _say(phone, text) -> _Sink:
     sink = _Sink()
-    asyncio.run(main._dispatch(phone["conv"], text, sink, "whatsapp"))
+    asyncio.run(main._dispatch(phone["conv"], text, sink, "teams"))
     return sink
 
 
@@ -208,7 +208,7 @@ def test_an_asking_push_goes_out_now_and_news_still_batches(monkeypatch):
 
     async def deliver(text, **k):
         sent.append(text)
-        return {"whatsapp": True, "telegram": False}
+        return {"teams": True, "telegram": False}
 
     monkeypatch.setattr(delivery, "should_batch", lambda *a, **k: True)
     monkeypatch.setattr(delivery, "buffer", lambda text: buffered.append(text))

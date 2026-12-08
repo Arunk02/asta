@@ -38,7 +38,7 @@ def _no_channels(monkeypatch):
     async def _tg(text):
         return True
 
-    monkeypatch.setattr(notify, "wa_send", _wa)
+    monkeypatch.setattr(notify, "phone_send", _wa)
     monkeypatch.setattr(notify.telegram, "send", _tg)
     return sent
 
@@ -244,13 +244,13 @@ def test_a_flush_that_reached_nobody_keeps_the_batch_and_says_so(on, monkeypatch
         return False
 
     monkeypatch.setattr(delivery, "in_quiet_hours", lambda now=None: False)
-    monkeypatch.setattr(notify, "wa_send", _down)
+    monkeypatch.setattr(notify, "phone_send", _down)
     monkeypatch.setattr(notify.telegram, "send", _down)
 
     notify._hold("something worth keeping")
     out = asyncio.run(notify.flush_held())
 
-    assert out == {"held": True, "whatsapp": False, "telegram": False}
+    assert out == {"held": True, "teams": False, "telegram": False}
     assert [i["text"] for i in notify._held_items()] == ["something worth keeping"]
     assert store.kv_get("last_push_failure")
 
@@ -260,7 +260,7 @@ def test_a_flush_that_landed_reports_the_channels_that_took_it(on, monkeypatch,
     monkeypatch.setattr(delivery, "in_quiet_hours", lambda now=None: False)
     notify._hold("news")
     out = asyncio.run(notify.flush_held())
-    assert out["held"] is False and out["whatsapp"] is True
+    assert out["held"] is False and out["teams"] is True
     assert notify._held_items() == []
 
 
@@ -270,7 +270,7 @@ def test_the_stale_release_no_longer_claims_a_delivery_it_never_checked(on, monk
 
     monkeypatch.setattr(delivery, "in_quiet_hours", lambda now=None: False)
     monkeypatch.setattr(delivery, "hold_for_quiet", lambda *a, **k: False)
-    monkeypatch.setattr(notify, "wa_send", _down)
+    monkeypatch.setattr(notify, "phone_send", _down)
     monkeypatch.setattr(notify.telegram, "send", _down)
     monkeypatch.setattr(notify, "_stale", lambda items, now=None: True)
 
@@ -281,7 +281,7 @@ def test_the_stale_release_no_longer_claims_a_delivery_it_never_checked(on, monk
     monkeypatch.setattr(presence, "at_laptop", _away)
 
     out = asyncio.run(notify.notify("ambient thing", "outlook", urgency="ambient"))
-    assert out["whatsapp"] is False and out["telegram"] is False
+    assert out["teams"] is False and out["telegram"] is False
 
 
 def test_disabled_nothing_changes_at_all(monkeypatch, _no_channels):

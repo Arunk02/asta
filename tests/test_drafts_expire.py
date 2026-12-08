@@ -15,7 +15,7 @@ from app import answers, digest, loop, store
 
 def _phone():
     conv = store.create_conversation(model="claude_cli", workspace=None)
-    store.kv_set("wa_conversation", conv["id"])
+    store.kv_set("teams_channel_conversation", conv["id"])
     return conv["id"]
 
 

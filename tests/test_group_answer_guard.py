@@ -17,7 +17,7 @@ RESULT = "ANALYSIS:\nInvestigated the restart.\nREPLY:\nI will follow up."
 
 def _phone():
     conv = store.create_conversation(model="claude_cli", workspace=None)
-    store.kv_set("wa_conversation", conv["id"])
+    store.kv_set("teams_channel_conversation", conv["id"])
     return conv
 
 
@@ -139,7 +139,7 @@ def test_old_staged_untagged_answer_cannot_send_on_approval(monkeypatch):
             self.sent.append(event)
 
     sink = Sink()
-    assert asyncio.run(main._dispatch(conv, "send", sink, "whatsapp")) is None
+    assert asyncio.run(main._dispatch(conv, "send", sink, "teams")) is None
     assert loop.awaiting(conv["id"]) is None
     assert any("nothing was sent" in x.get("text", "") for x in sink.sent)
 

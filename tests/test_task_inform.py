@@ -168,7 +168,7 @@ def test_go_and_inform_on_a_running_task_is_kept_for_the_pr(monkeypatch, quiet, 
     t = store.create_task("Enable MX", "code", "p", None)
     store.update_task(t["id"], status="running")
     sink = _Sink()
-    asyncio.run(main._dispatch(_conv(), "push and raise PR and inform Vinish", sink, "whatsapp"))
+    asyncio.run(main._dispatch(_conv(), "push and raise PR and inform Vinish", sink, "teams"))
     assert task_inform.get(t["id"])["person"] == "Vinish" and sent == []
     assert "I'll tell Vinish once the PR is up" in str(sink.sent)
 
@@ -185,7 +185,7 @@ def test_go_and_inform_on_a_finished_task_ships_then_tells_once(monkeypatch, qui
     t = store.create_task("Enable MX", "code", "p", None)
     store.update_task(t["id"], status="done", result="Implemented")
     sink = _Sink()
-    asyncio.run(main._dispatch(_conv(), "push and raise PR and inform Vinish", sink, "whatsapp"))
+    asyncio.run(main._dispatch(_conv(), "push and raise PR and inform Vinish", sink, "teams"))
     assert len(sent) == 1 and sent[0]["to"] == "Vinish"
     assert "Told Vinish" in str(sink.sent)
 
@@ -199,7 +199,7 @@ def test_a_tell_with_no_task_still_goes_to_the_brain(monkeypatch, quiet):
 
     from app import go as go_mod
     monkeypatch.setattr(go_mod, "rerun", rerun)
-    asyncio.run(main._dispatch(_conv(), "rerun it and inform Vinish", _Sink(), "whatsapp"))
+    asyncio.run(main._dispatch(_conv(), "rerun it and inform Vinish", _Sink(), "teams"))
     assert turns and turns[0].startswith("inform Vinish")
 
 

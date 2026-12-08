@@ -782,8 +782,8 @@ async def converse(who: str, topic: str, workspace: str = "", seconds: float = 0
     _voice.in_voice(voice_name or _voice.VOICE_ASSISTANT)
     his_voice = _voice.in_voice() == _voice.VOICE_MINE
     # The call's own brain starts now, so it is warm by the time they answer.
-    from . import call_mind, main, voice
-    phone = store.get_conversation(store.kv_get("wa_conversation") or "") or {}
+    from . import call_mind, main, teams_channel, voice
+    phone = store.get_conversation(teams_channel.conversation_id()) or {}
     copilot_call = main._channel_model(phone) == "copilot"
     thinking_ahead = asyncio.get_event_loop().create_task(
         call_mind.start(who, topic, agenda=with_history(who, agenda),

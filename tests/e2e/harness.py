@@ -48,7 +48,7 @@ def clean_env(**extra: str) -> dict:
     """No inherited secrets, no live bridge: only what the process needs."""
     env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "PYTHONPATH": str(ROOT),
            "PYTHONDONTWRITEBYTECODE": "1", "TMPDIR": os.environ.get("TMPDIR", "/tmp"),
-           "HOME": os.environ.get("HOME", "/tmp"), "WA_BRIDGE_URL": "http://127.0.0.1:9",
+           "HOME": os.environ.get("HOME", "/tmp"), "ASTA_TEAMS_CHANNEL_CHAT": "", "ASTA_TEAMS_WEBHOOK_URL": "",
            "ASTA_TOKEN": "e2e-owner-token"}
     env.update(extra)
     return env

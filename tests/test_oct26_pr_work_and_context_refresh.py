@@ -117,6 +117,6 @@ async def test_go_ahead_on_the_stale_offer_starts_the_job_not_a_chat_turn(monkey
     monkeypatch.setattr(refresh, "enrich_in_background", lambda ws, detail="": started.append((ws, detail)))
     monkeypatch.setattr(main, "_start_turn", lambda *a, **k: pytest.fail("ran as a chat turn"))
     sink = _Sink()
-    assert await main._dispatch(conv, "go ahead", sink, "whatsapp") is None
+    assert await main._dispatch(conv, "go ahead", sink, "teams") is None
     assert started == [("booking", "DRIFT svc: a..b")]
     assert "background" in " ".join(m.get("text", "") for m in sink.sent)

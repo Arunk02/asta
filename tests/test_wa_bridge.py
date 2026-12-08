@@ -18,8 +18,8 @@ def test_supervision_can_be_turned_off(monkeypatch, tmp_path):
     monkeypatch.setenv("ASTA_WA_SUPERVISE", "0")
     assert wa_bridge.enabled() is False
     monkeypatch.setenv("ASTA_WA_SUPERVISE", "1")
-    # enabled() also needs the bridge script present; on this repo it is.
-    assert wa_bridge.enabled() is (wa_bridge.BRIDGE_JS.is_file())
+    # enabled() also needs the bridge installed (script and packages).
+    assert wa_bridge.enabled() is wa_bridge.installed()
 
 
 def _no_launchd_job(monkeypatch, tmp_path):
@@ -80,7 +80,7 @@ def test_an_installed_launchd_job_owns_the_bridge(monkeypatch, tmp_path):
     s = wa_bridge.status()
     assert s["owner"] == "launchd" and s["supervised"] is False
     plist.unlink()
-    assert wa_bridge.owner() == ("asta" if wa_bridge.BRIDGE_JS.is_file() else "manual")
+    assert wa_bridge.owner() == ("asta" if wa_bridge.installed() else "manual")
 
 
 def test_install_loads_the_bridge_job_after_the_server():

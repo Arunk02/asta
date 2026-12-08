@@ -285,22 +285,26 @@ async def deliver(text: str, *, force: bool = False, keys: tuple = (),
     from . import budget, delivery
     if not force and quiet_rule() is not None:
         _keep_for_quiet(text, "batch", keys)
-        return {"bell": True, "held": True, "quiet": True, "whatsapp": False, "telegram": False}
+        return {"bell": True, "held": True, "quiet": True, "whatsapp": False, "telegram": False,
+                "teams": False}
+    from . import teams_channel
     wa = await wa_send(text)
     tg = await telegram.send(text)
+    tm = await teams_channel.send(text)
+    pushed = wa or tg or tm
     # Recorded after the send, as what happened: "pushed" used to be written
     # before it, so four failed tries of one batch counted as four buzzes.
-    store.record_outcome("notify", "pushed" if (wa or tg) else "push_failed", detail=text[:120])
-    if tg and not wa:
+    store.record_outcome("notify", "pushed" if pushed else "push_failed", detail=text[:120])
+    if (tg or tm) and not wa:
         _note_on_phone(text)
     delivery.note_sent()
     budget.note_push()          # one buzz, one unit — a batch of four costs one
-    if not (wa or tg):
+    if not pushed:
         store.kv_set("last_push_failure",
                      json.dumps({"at": time.time(), "text": text[:120]}))
         if retry:
             _queue_missed(text)
-    return {"bell": True, "held": False, "whatsapp": wa, "telegram": tg}
+    return {"bell": True, "held": False, "whatsapp": wa, "telegram": tg, "teams": tm}
 
 
 # --- what never reached his phone -------------------------------------------------
@@ -611,10 +615,11 @@ async def flush_held(reason: str = "while you were at the laptop") -> dict:
     out = await deliver(head + body, retry=False)   # kept in HELD_KEY on failure instead
     if out.get("quiet"):
         return {"held": True, "whatsapp": False, "telegram": False}
-    if not (out["whatsapp"] or out["telegram"]):
+    if not (out["whatsapp"] or out["telegram"] or out.get("teams")):
         store.kv_set(HELD_KEY, json.dumps(held[-HELD_MAX:]))   # nothing landed — keep it
         return {"held": True, "whatsapp": False, "telegram": False}
-    return {"held": False, "whatsapp": out["whatsapp"], "telegram": out["telegram"]}
+    return {"held": False, "whatsapp": out["whatsapp"], "telegram": out["telegram"],
+            "teams": out.get("teams", False)}
 
 
 async def held_watch_loop() -> None:

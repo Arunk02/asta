@@ -54,13 +54,23 @@ def launchd_owned() -> bool:
     return LAUNCHD_PLIST.is_file()
 
 
+def installed() -> bool:
+    """The bridge can run on this machine: its code AND its packages are here.
+
+    The code stays in the repo; a machine opts out by not installing the
+    packages (Dec 2026: removed from the work laptop, Teams took its place).
+    Without them there is nothing to start and nothing to report as broken.
+    Install with `npm ci` in whatsapp/."""
+    return BRIDGE_JS.is_file() and (BRIDGE_DIR / "node_modules").is_dir()
+
+
 def enabled() -> bool:
     """Supervise unless told not to, launchd owns it, or the bridge is absent."""
     if os.environ.get("ASTA_WA_SUPERVISE", "1").lower() in ("0", "false", "no"):
         return False
     if launchd_owned():
         return False
-    return BRIDGE_JS.is_file()
+    return installed()
 
 
 def owner() -> str:

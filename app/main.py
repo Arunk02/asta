@@ -35,7 +35,7 @@ from pydantic_ai.messages import (
 )
 
 from . import agent as agent_mod
-from . import activity, asking, attention, briefing, capabilities, ci_watch, claude_cli, context_build, copilot_cli, daemon, delivery, diagnostics, digest, evolve, followup, frontdesk, health, instructions, jira, learn, llm_meter, logsetup, loop, mcp_loader, memory, msnotify, notify, offers, ops, outlook, policy, refresh, reminders, relevance, resume, quiet, router, quality, scorecard, selector_health, store, tasks, teams_bridge, telegram, tool_index, wa_bridge, wake, work_intent, workspace, workspace_tools
+from . import activity, asking, attention, briefing, capabilities, ci_watch, claude_cli, context_build, copilot_cli, daemon, delivery, diagnostics, digest, evolve, followup, frontdesk, health, instructions, jira, learn, llm_meter, logsetup, loop, mcp_loader, memory, msnotify, notify, offers, ops, outlook, policy, refresh, reminders, relevance, resume, quiet, router, quality, scorecard, selector_health, store, tasks, teams_bridge, teams_channel, telegram, tool_index, wa_bridge, wake, work_intent, workspace, workspace_tools
 
 from .workworld import nightly as workworld_nightly
 
@@ -157,6 +157,8 @@ async def startup() -> None:
         daemon.start("msnotify", _msnotify_loop)
     if telegram.enabled():
         daemon.start("telegram", lambda: telegram.poll_loop(_telegram_turn))
+    if teams_channel.enabled():
+        daemon.start("teams_channel", lambda: teams_channel.poll_loop(_teams_channel_turn))
     if teams_bridge.enabled():
         # The voice model's cold start is 11.4 seconds; every later utterance is
         # 1.05. Paying it here means the first call of the day does not pay it in
@@ -556,6 +558,7 @@ def api_status():
         "memories": len(memory.list_memories()),
         "teams_watcher": msnotify.status(),
         "telegram": telegram.status(),
+        "teams_channel": teams_channel.status(),
         "teams_bridge": teams_bridge.status(),
         "wa_bridge": wa_bridge.status(),
         "ci_watch": ci_watch.status(),
@@ -2041,6 +2044,20 @@ async def _telegram_turn(text: str) -> str:
     return ""
 
 
+async def _teams_channel_turn(text: str) -> str:
+    """His message in the Teams channel chat; the reply goes back the same way."""
+    conv_id = store.kv_get("teams_channel_conversation")
+    conv = store.get_conversation(conv_id) if conv_id else None
+    if conv is None:
+        conv = store.create_conversation(model=agent_mod.default_chat_model(), workspace=None)
+        store.update_conversation(conv["id"], title="Teams")
+        store.kv_set("teams_channel_conversation", conv["id"])
+    conv["model"] = _channel_model(conv)
+    sink = PushSink(teams_channel.send, conv["id"])
+    await _dispatch(conv, text, sink, "teams")
+    return ""
+
+
 @app.post("/api/login")
 async def api_login(request: Request):
     body = await request.json()
@@ -2853,7 +2870,7 @@ async def redo_loop() -> None:
 
 async def _run_turn_streaming(out, conv: dict, user_text: str, model_name: str,
                               channel: str = "web") -> None:
-    if model_name in TOOLLESS_BRAINS and channel in ("whatsapp", "telegram"):
+    if model_name in TOOLLESS_BRAINS and channel in ("whatsapp", "telegram", "teams"):
         _queue_redo(conv["id"], user_text, channel)
         store.record_outcome("turn", "toolless", subject=model_name, detail=user_text[:200])
         await out.send({"type": "note", "text": (
@@ -3087,6 +3104,8 @@ def _deferred_sink(cid: str, channel: str):
         return PushSink(notify.wa_send, cid)
     if channel == "telegram":
         return PushSink(telegram.send, cid)
+    if channel == "teams":
+        return PushSink(teams_channel.send, cid)
 
     async def send(text: str) -> bool:
         await notify.notify(f"💬 Queued message from the web chat:\n{text}", "answer",

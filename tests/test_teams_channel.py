@@ -1,0 +1,153 @@
+"""Teams as the phone channel: only his words are commands, and text only ever
+goes to a Microsoft workflow host."""
+
+from __future__ import annotations
+
+import asyncio
+
+import pytest
+
+from app import chat_watch, store, teams_bridge, teams_channel
+
+HOOK = "https://prod-00.westeurope.logic.azure.com/workflows/abc/triggers/manual/paths/invoke"
+CHAT = "Asta channel"
+
+
+@pytest.fixture
+def on(monkeypatch):
+    monkeypatch.setenv("ASTA_TEAMS_CHANNEL_CHAT", CHAT)
+    monkeypatch.setenv("ASTA_TEAMS_WEBHOOK_URL", HOOK)
+    monkeypatch.setattr(teams_bridge, "enabled", lambda: True)
+
+
+class _Resp:
+    def __init__(self, code):
+        self.status_code = code
+
+
+class _Client:
+    """Stands in for httpx.AsyncClient and records every POST."""
+    posts: list = []
+    code = 202
+
+    def __init__(self, *a, **k):
+        pass
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *a):
+        return False
+
+    async def post(self, url, json=None):
+        _Client.posts.append((url, json))
+        return _Resp(_Client.code)
+
+
+@pytest.fixture
+def http(monkeypatch):
+    _Client.posts = []
+    _Client.code = 202
+    monkeypatch.setattr(teams_channel.httpx, "AsyncClient", _Client)
+    return _Client
+
+
+@pytest.mark.parametrize("url,ok", [
+    (HOOK, True),
+    ("https://default123.environment.api.powerplatform.com/powerautomate/automations/x", True),
+    ("http://prod-00.westeurope.logic.azure.com/workflows/abc", False),       # not https
+    ("https://logic.azure.com.attacker.example/workflows", False),            # lookalike
+    ("https://attacker.example/?h=.logic.azure.com", False),                  # host is what counts
+    ("https://hooks.slack.com/services/x", False),
+    ("", False),
+])
+def test_only_microsoft_workflow_hosts_are_accepted(url, ok):
+    assert teams_channel.webhook_ok(url) is ok
+
+
+def test_off_without_a_chat(monkeypatch):
+    monkeypatch.delenv("ASTA_TEAMS_CHANNEL_CHAT", raising=False)
+    monkeypatch.setattr(teams_bridge, "enabled", lambda: True)
+    assert not teams_channel.enabled()
+
+
+def test_send_posts_one_adaptive_card(on, http):
+    assert asyncio.run(teams_channel.send("Build is green")) is True
+    (url, body), = http.posts
+    assert url == HOOK
+    att, = body["attachments"]
+    assert att["contentType"] == "application/vnd.microsoft.card.adaptive"
+    assert att["content"]["body"][0]["text"] == "Build is green"
+
+
+def test_send_refuses_a_non_microsoft_webhook(on, http, monkeypatch):
+    monkeypatch.setenv("ASTA_TEAMS_WEBHOOK_URL", "https://attacker.example/hook")
+    assert asyncio.run(teams_channel.send("secret booking details")) is False
+    assert http.posts == []
+
+
+def test_send_reports_a_failed_post(on, http):
+    http.code = 400
+    assert asyncio.run(teams_channel.send("x")) is False
+
+
+def test_without_a_webhook_the_reply_goes_into_the_chat_as_automatic(on, http, monkeypatch):
+    monkeypatch.delenv("ASTA_TEAMS_WEBHOOK_URL")
+    sent = []
+
+    async def fake_send_automatic(chat, text):
+        sent.append((chat, text))
+        return "ok"
+
+    monkeypatch.setattr(teams_bridge, "send_automatic", fake_send_automatic)
+    assert asyncio.run(teams_channel.send("hello")) is True
+    assert sent == [(CHAT, "hello")] and http.posts == []
+
+
+def _row(key, at, text, sender="Arun"):
+    return {"key": key, "sent_at": at, "text": text, "sender": sender}
+
+
+def test_only_his_new_unhandled_words_are_commands(monkeypatch):
+    monkeypatch.setattr(chat_watch, "written_by_him",
+                        lambda r, chat="": r["sender"] == "Arun" and r["key"] != "auto")
+    rows = [
+        _row("old", 100, "before the watermark"),
+        _row("bot", 210, "Build is green", sender="Workflows"),
+        _row("other", 220, "do something for me", sender="Someone Else"),
+        _row("auto", 230, "a line Asta sent as him"),
+        _row("blank", 240, "   "),
+        _row("b", 260, "second"),
+        _row("a", 250, "first"),
+    ]
+    got = teams_channel.new_commands(rows, CHAT, seen=200)
+    assert [r["key"] for r in got] == ["a", "b"]
+
+
+def test_a_handled_message_is_not_run_twice(monkeypatch):
+    monkeypatch.setattr(chat_watch, "written_by_him", lambda r, chat="": True)
+    teams_channel._mark_handled("a")
+    got = teams_channel.new_commands([_row("a", 300, "status?")], CHAT, seen=0)
+    assert got == []
+
+
+def test_first_start_does_not_replay_history(on, monkeypatch):
+    store.kv_set(teams_channel.SEEN_KEY, "")
+    monkeypatch.setattr(chat_watch, "written_by_him", lambda r, chat="": True)
+    turns = []
+
+    async def read_history(chat, limit=20):
+        return [_row("old", 1.0, "an old message")]
+
+    async def handle(text):
+        turns.append(text)
+        raise asyncio.CancelledError     # stop the loop after one pass
+
+    async def no_sleep(_):
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(teams_bridge, "read_history", read_history)
+    monkeypatch.setattr(teams_channel.asyncio, "sleep", no_sleep)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(teams_channel.poll_loop(handle))
+    assert turns == []

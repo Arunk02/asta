@@ -60,6 +60,8 @@ def test_whatsapp_reconnecting_is_looked_at_again_before_it_is_called_down(monke
     async def status():
         return next(looks)
 
+    from app import wa_bridge
+    monkeypatch.setattr(wa_bridge, "installed", lambda: True)
     monkeypatch.setattr(notify, "wa_status", status)
     assert "whatsapp" not in asyncio.run(health.checks())
 
@@ -72,5 +74,7 @@ def test_whatsapp_down_on_every_look_is_still_told(monkeypatch):
     async def status():
         return {"up": False}
 
+    from app import wa_bridge
+    monkeypatch.setattr(wa_bridge, "installed", lambda: True)
     monkeypatch.setattr(notify, "wa_status", status)
     assert asyncio.run(health.checks())["whatsapp"] == "bridge not running"

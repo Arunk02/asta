@@ -143,11 +143,20 @@ def _is_oauth_server(name: str) -> bool:
     return spec.get("auth") == "oauth"
 
 
+class _NotInstalled(Exception):
+    """The WhatsApp bridge is not on this machine."""
+
+
 async def checks() -> dict[str, str]:
     """key -> problem description; empty dict = all healthy."""
     from . import agent, notify
     problems: dict[str, str] = {}
+    from . import teams_channel, wa_bridge
     try:
+        if not wa_bridge.installed():
+            # Not set up on this machine (Dec 2026: Teams replaced it on the
+            # work laptop). Not a problem.
+            raise _NotInstalled
         wa = await notify.wa_status()
         # The link drops 60-70 times a day and is back in 3-30 s; "not paired"
         # at 06:06 on 15 Oct was a reconnect mid-dark-wake. Look again first.
@@ -162,6 +171,8 @@ async def checks() -> dict[str, str]:
             problems["whatsapp"] = "not paired — scan the QR in Settings"
         elif not wa.get("enabled"):
             problems["whatsapp"] = "channel disabled in config"
+    except _NotInstalled:
+        pass
     except Exception as exc:
         problems["whatsapp"] = f"bridge unreachable: {str(exc)[:60]}"
     # Jira is the quietest failure of all: a rejected token does not error, it
@@ -176,6 +187,9 @@ async def checks() -> dict[str, str]:
             problems["jira"] = str(exc)
         except Exception as exc:                               # noqa: BLE001
             problems["jira"] = f"unreachable: {str(exc)[:80]}"
+    tc = teams_channel.status()
+    if tc["chat"] and tc["hint"] != "ok":
+        problems["teams_channel"] = tc["hint"]
     tg = telegram.status()
     if tg["enabled"] and not tg["bound"]:
         problems["telegram"] = "token set but chat not bound — send /start <ASTA_TOKEN> to the bot"

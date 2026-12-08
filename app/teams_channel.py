@@ -137,7 +137,8 @@ async def send(text: str) -> bool:
     # never read back as something he said.
     from . import teams_bridge
     try:
-        await teams_bridge.send_automatic(chat_name(), text[:MAX_CHARS])
+        # His own chat with Asta, which may be a group chat (him + the Flow bot).
+        await teams_bridge.send_automatic(chat_name(), text[:MAX_CHARS], allow_group=True)
     except Exception:                                            # noqa: BLE001
         return False
     _on_phone(text)
@@ -152,7 +153,8 @@ async def send_file(path: str, caption: str = "") -> bool:
     from . import attachments, teams_bridge
     try:
         files = attachments.check([path])
-        await teams_bridge.send_automatic(chat_name(), (caption or "")[:MAX_CHARS], files=files)
+        await teams_bridge.send_automatic(chat_name(), (caption or "")[:MAX_CHARS], files=files,
+                                          allow_group=True)
     except Exception:                                            # noqa: BLE001
         return False
     return True

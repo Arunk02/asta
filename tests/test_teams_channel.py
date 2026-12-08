@@ -95,13 +95,36 @@ def test_without_a_webhook_the_reply_goes_into_the_chat_as_automatic(on, http, m
     monkeypatch.delenv("ASTA_TEAMS_WEBHOOK_URL")
     sent = []
 
-    async def fake_send_automatic(chat, text):
-        sent.append((chat, text))
+    async def fake_send_automatic(chat, text, files=None, allow_group=False):
+        sent.append((chat, text, files, allow_group))
         return "ok"
 
     monkeypatch.setattr(teams_bridge, "send_automatic", fake_send_automatic)
     assert asyncio.run(teams_channel.send("hello")) is True
-    assert sent == [(CHAT, "hello")] and http.posts == []
+    # His chat with Asta may be a group chat (him + the Flow bot).
+    assert sent == [(CHAT, "hello", None, True)] and http.posts == []
+
+
+def test_a_file_goes_into_his_chat_as_an_attachment(on, monkeypatch, tmp_path):
+    from app import attachments
+    f = tmp_path / "plan.pdf"
+    f.write_bytes(b"%PDF-1.4")
+    sent = []
+
+    async def fake_send_automatic(chat, text, files=None, allow_group=False):
+        sent.append((chat, text, files, allow_group))
+        return "ok"
+
+    monkeypatch.setattr(attachments, "check", lambda paths, home=None: [str(f)])
+    monkeypatch.setattr(teams_bridge, "send_automatic", fake_send_automatic)
+    assert asyncio.run(teams_channel.send_file(str(f), "Plan #1")) is True
+    assert sent == [(CHAT, "Plan #1", [str(f)], True)]
+
+
+def test_a_group_chat_send_still_obeys_the_send_only_list(monkeypatch):
+    monkeypatch.setenv("ASTA_TEAMS_SEND_ONLY_TO", "Asta")
+    with pytest.raises(teams_bridge.SendHeld):
+        asyncio.run(teams_bridge.send_automatic("Team Room", "x", allow_group=True))
 
 
 def _row(key, at, text, sender="Arun"):

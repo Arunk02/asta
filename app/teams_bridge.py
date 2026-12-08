@@ -1928,10 +1928,12 @@ def check_send_target(chat: str) -> None:
         raise SendHeld(f"sends are limited to {', '.join(only)} (ASTA_TEAMS_SEND_ONLY_TO)")
 
 
-async def send_automatic(chat: str, text: str, files: list[str] | None = None) -> str:
+async def send_automatic(chat: str, text: str, files: list[str] | None = None,
+                         allow_group: bool = False) -> str:
     """Send an unapproved acknowledgement and attribute only its verified message.
 
-    `files` — local paths already passed by app/attachments.check."""
+    `files` — local paths already passed by app/attachments.check.
+    `allow_group` — only for his own Teams channel chat (app/teams_channel.py)."""
     from . import steward, writing
     if steward.held_for(chat):
         store.record_outcome("thread", "held back", subject=chat[:80],
@@ -1940,8 +1942,8 @@ async def send_automatic(chat: str, text: str, files: list[str] | None = None) -
     text = writing.fit_address(text, chat)    # every caller, not only chat_watch._say
     token = _automatic_send.set(chat)
     try:
-        if files:
-            return await send_message(chat, text, files=files)
+        if files or allow_group:
+            return await send_message(chat, text, allow_group=allow_group, files=files)
         return await send_message(chat, text)
     finally:
         _automatic_send.reset(token)

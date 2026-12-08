@@ -174,3 +174,13 @@ def test_first_start_does_not_replay_history(on, monkeypatch):
     with pytest.raises(asyncio.CancelledError):
         asyncio.run(teams_channel.poll_loop(handle))
     assert turns == []
+
+
+def test_the_sweep_never_treats_his_channel_chat_as_a_colleague(monkeypatch):
+    """Live, 8 Dec: Asta's own health post in his channel chat came back as a
+    'teams-chat' attention item — a loop in the making."""
+    monkeypatch.setenv("ASTA_TEAMS_CHANNEL_CHAT", "Asta")
+    assert chat_watch._is_his_channel("Asta") and chat_watch._is_his_channel(" asta ")
+    assert not chat_watch._is_his_channel("Alex Example")
+    monkeypatch.setenv("ASTA_TEAMS_CHANNEL_CHAT", "")
+    assert not chat_watch._is_his_channel("Asta")

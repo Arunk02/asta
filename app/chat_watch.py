@@ -682,6 +682,14 @@ async def _rail_rows(page) -> list[dict]:
         return [{"name": r.strip(), "text": ""} for r in rows or [] if r.strip()]
 
 
+def _is_his_channel(name: str) -> bool:
+    """His own chat with Asta (app/teams_channel.py). It is read by the channel's
+    own loop; read here too, Asta's posts in it became alerts about itself."""
+    from . import teams_channel
+    chat = teams_channel.chat_name().lower()
+    return bool(chat) and (name or "").strip().lower() == chat
+
+
 async def candidates() -> list[str]:
     """Rail names worth opening this sweep — every chat with something new,
     the most important first — then the head of the list and the rotation."""
@@ -713,7 +721,8 @@ async def candidates() -> list[str]:
             rail = rail[:i]
             break
     rail = [r for r in rail if re.search(r"\w", r["name"] or "")
-            and r["name"].lower() not in teams_bridge._NOT_A_CHAT and not is_furniture(r["name"])]
+            and r["name"].lower() not in teams_bridge._NOT_A_CHAT and not is_furniture(r["name"])
+            and not _is_his_channel(r["name"])]
     current = [r["name"] for r in rail]
     # Read BEFORE it is overwritten: the comparison is the whole activity signal.
     try:

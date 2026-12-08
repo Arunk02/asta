@@ -176,7 +176,7 @@ def _dispatch(text, monkeypatch, *, workspace="booking", spawn=None, live=()):
 
     conv = {"id": "c1", "workspace": workspace, "summary": "", "model": ""}
     sink = _Sink()
-    out = _a.run(main._dispatch(conv, text, sink, "whatsapp"))
+    out = _a.run(main._dispatch(conv, text, sink, "teams"))
     return out, sink, started
 
 

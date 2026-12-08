@@ -98,7 +98,7 @@ def test_joined_review_delivers_to_each_chat(monkeypatch):
     monkeypatch.setattr(tasks, "spawn", lambda title, prompt, kind, ws, **kw:
                         store.create_task(title, kind, prompt, ws))
     cid = store.create_conversation(model="claude_cli", workspace=None)["id"]
-    store.kv_set("wa_conversation", cid)
+    store.kv_set("teams_channel_conversation", cid)
     key = "acme/booking#1409@" + "a" * 40 + ":green"
     ask = "please review my PR acme/booking#1409"
     first = responder.respond("teams-chat", "Shabda", ask, priority=1, key="a",
@@ -130,7 +130,7 @@ def test_joined_review_delivers_to_each_chat(monkeypatch):
 
 def test_approved_generic_review_reply_reaches_second_chat_without_another_yes(monkeypatch):
     cid = store.create_conversation(model="claude_cli", workspace=None)["id"]
-    store.kv_set("wa_conversation", cid)
+    store.kv_set("teams_channel_conversation", cid)
     origin = {"ref": "acme/booking#1409", "revision": "acme/booking#1409@" +
               "a" * 40 + ":green"}
     store.kv_set("review_origin:91", json.dumps(origin))
@@ -217,7 +217,7 @@ def test_task_stages_review_for_its_verified_pr_even_if_worker_uses_bare_number(
 
 def test_review_reply_not_automatically_reworded_for_another_person(monkeypatch):
     cid = store.create_conversation(model="claude_cli", workspace=None)["id"]
-    store.kv_set("wa_conversation", cid)
+    store.kv_set("teams_channel_conversation", cid)
     origin = {"ref": "acme/booking#1409",
               "revision": "acme/booking#1409@" + "a" * 40 + ":green"}
     store.kv_set("review_origin:27", json.dumps(origin))
@@ -297,6 +297,6 @@ def test_failed_send_cannot_authorize_the_next_colleague(monkeypatch):
     monkeypatch.setattr(ops, "run", fail)
     monkeypatch.setattr(main.teams_bridge, "in_a_call", lambda: False)
     assert asyncio.run(main._run_op({"name": "teams_send", "args": {}}, cid, Sink(),
-                                    "whatsapp", staged=staged)) is False
+                                    "teams", staged=staged)) is False
     assert loop.awaiting(cid) == staged
     assert not store.kv_get(answers._approved_review_key(origin))

@@ -143,7 +143,7 @@ def test_his_approve_posts_the_three_approvals_not_the_comment_and_not_a_task(
     store.update_task(done["id"], status="done")
     _queue_like_19_nov()
     sink = _Sink()
-    asyncio.run(main._dispatch(conv, said, sink, "whatsapp"))
+    asyncio.run(main._dispatch(conv, said, sink, "teams"))
     assert sorted(github) == [(A, "approve"), (B, "approve"), (C, "approve")]
     text = " ".join(p.get("text", "") for p in sink.sent)
     assert f"#{done['id']}" not in text, "the go-ahead must not answer about a code task"
@@ -154,7 +154,7 @@ def test_a_bare_yes_after_send_the_three_posts_the_three(monkeypatch, github):
     monkeypatch.setattr(main, "_start_turn", _no_brain)
     conv = _conv()
     _queue_like_19_nov()
-    asyncio.run(main._dispatch(conv, "Yes", _Sink(), "whatsapp"))
+    asyncio.run(main._dispatch(conv, "Yes", _Sink(), "teams"))
     assert sorted(github) == [(A, "approve"), (B, "approve"), (C, "approve")]
 
 
@@ -163,7 +163,7 @@ def test_a_held_word_posts_nothing(monkeypatch, github):
     monkeypatch.setattr(main, "_start_turn", lambda *a, **k: None)
     conv = _conv()
     _queue_like_19_nov()
-    asyncio.run(main._dispatch(conv, "don't approve yet", _Sink(), "whatsapp"))
+    asyncio.run(main._dispatch(conv, "don't approve yet", _Sink(), "teams"))
     assert github == []
 
 
@@ -175,7 +175,7 @@ def test_a_colleague_draft_about_those_prs_is_answered_by_the_reviews(monkeypatc
                             "to_group": True, "who": "Colleague One",
                             "what": "4101 and 4102 look fine", "need": "approve PRs"})
     _queue_like_19_nov()
-    asyncio.run(main._dispatch(conv, "approve all", _Sink(), "whatsapp"))
+    asyncio.run(main._dispatch(conv, "approve all", _Sink(), "teams"))
     assert len(github) == 3
     assert not loop.awaiting(conv["id"])
 

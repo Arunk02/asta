@@ -15,7 +15,7 @@ machine.
 
 ```mermaid
 flowchart LR
-    You["You<br/>web · WhatsApp · Telegram · voice"]
+    You["You<br/>web · Teams · voice"]
 
     subgraph Laptop["Asta — entirely on your laptop"]
         direction TB
@@ -133,7 +133,7 @@ flowchart TB
     PR --> CI["CI watched to green, review comments answered"]
 ```
 
-Say "implement ABC-123 in booking" in chat, WhatsApp or Telegram. Routing is
+Say "implement ABC-123 in booking" in chat or Teams. Routing is
 automatic: a Jira-key ticket runs the full staged pipeline with a plan gate, a
 small ad-hoc ask runs the micro pipeline (~25 turns) and escalates itself if it
 turns out bigger.
@@ -634,7 +634,7 @@ Performance, `GET /api/traces`, or just ask.
 ## The bench — WorkWorld
 
 `app/workworld/` is a scenario bench over a **sandboxed world**: a temp database,
-scripted brains, a virtual clock, and every outward door — Teams, WhatsApp,
+scripted brains, a virtual clock, and every outward door — Teams,
 documents, voice, Jira writes, your apps, the screen — replaced by a recorder. A
 scenario is YAML (`tests/workworld/*.yaml`): a setup, steps in your words, and
 checks on what reached your phone, what was sent, what was written.
@@ -658,7 +658,7 @@ fix**, so the bench fails for the right reason first.
 **The sandbox owns every door, and the suite does too.** Both were learned the
 hard way: the bench once wrote files into the real `~/Asta files` and delivered
 documents to a real phone, and five tests pushed a real WhatsApp message on every
-run of the suite. `tests/conftest.py` points the database, the WhatsApp bridge,
+run of the suite. `tests/conftest.py` points the database, the Teams channel,
 Telegram, the audio switcher, the voice server and the AppleScript interpreters at
 nothing, for every test.
 
@@ -705,7 +705,7 @@ In order of preference. The more reliable door is always taken when it exists.
 decides the rows; code writes xlsx, csv, md, docx, pptx or pdf, then **re-opens what
 it wrote** and checks the header, the rows and the text arrived (a PDF is read back
 by a different library from the one that wrote it). A file that fails the check is
-never sent. It arrives on your phone as a WhatsApp document, or you are told where
+never sent. It arrives in your Teams channel chat as a file, or you are told where
 it is on the Mac. Files live in `ASTA_FILES_DIR`.
 
 **Your apps, through their own doors** (`app/apps.py`, `ASTA_APPS=1`) — Reminders
@@ -725,11 +725,6 @@ states what must be true afterwards and it is checked before the next step runs;
 click whose expectation does not come true stops the sequence. Text the keyboard
 cannot type (an em dash) is pasted, and your clipboard is given back. **Refused
 outright for any app that has a real door**, and a path that worked is kept to replay.
-
-**A voice** (`app/voice.py`) — "tell me out loud" leaves a short voice note on
-WhatsApp in Asta's voice, for what you would rather hear while walking; never for
-an outcome or a file you will want to search later. Opus needs `ffmpeg`; without it
-the note goes as an audio clip, and says so.
 
 **macOS asks once per app.** Apps need *Privacy & Security → Automation* for the
 Python that runs Asta; the screen also needs *Accessibility*. Until you allow them,
@@ -1018,17 +1013,11 @@ Zero ban risk, works anywhere. Message **@BotFather** → `/newbot`, put the tok
 `.env` as `TELEGRAM_BOT_TOKEN`, restart, then send `/start <ASTA_TOKEN>` to your bot
 (binds it to your chat; strangers are ignored).
 
-### WhatsApp
+### Teams channel
 
-```bash
-cd whatsapp && npm start     # then pair from ⚙ Settings
-```
-
-**Use a second, dedicated number as the bot account** — your personal account then
-carries no ban risk. Scan the QR from that number, set "allowed JID" to your
-personal number, and your personal WhatsApp chats with Asta like a normal contact.
-Unofficial protocol (Baileys), so the residual risk sits on the throwaway number.
-Bridge listens on 127.0.0.1:8323.
+Your phone talks to Asta in one Teams chat (`ASTA_TEAMS_CHANNEL_CHAT`); Asta answers
+through a Workflows webhook (`ASTA_TEAMS_WEBHOOK_URL`), so the Flow bot's post buzzes
+your phone. No admin rights, no app registration. Setup: `app/teams_channel.py` header.
 
 ### Teams and Outlook (no Azure AD)
 
@@ -1336,7 +1325,7 @@ worth knowing:
 sh deploy/install.sh        # remove with: sh deploy/install.sh remove
 ```
 
-Installs `com.asta.server` and `com.asta.whatsapp` as user LaunchAgents: start at
+Installs `com.asta.server` as a user LaunchAgent: start at
 login, auto-restart on crash, logs in `data/logs/`. The bridge is its own job, not
 the server's child, so it survives a server crash and can tell you the server is
 down (after 5 min); the server sees the installed plist and never spawns a bridge. The server runs under
@@ -1356,7 +1345,7 @@ endgame; revisit then.
 ## Security notes
 
 - Credentials live in `.env`, which is gitignored, as are `data/`, `memory/`,
-  workspace config and the WhatsApp/Teams session directories.
+  workspace config and the Teams session directory.
 - The API is behind a single bearer token with no expiry or scoping. That is
   acceptable for one user on a tailnet; it needs scoping and rotation before this
   is exposed any wider.

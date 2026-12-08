@@ -22,7 +22,7 @@ def phone(monkeypatch):
     async def tg(text):
         return False
 
-    monkeypatch.setattr(notify, "wa_send", wa)
+    monkeypatch.setattr(notify, "phone_send", wa)
     monkeypatch.setattr(telegram, "send", tg)
     monkeypatch.setattr(notify, "quiet_rule", lambda now=None: None)
     return state
@@ -104,6 +104,6 @@ def test_what_still_did_not_land_stays_queued_alone(phone, monkeypatch):
             return False
         sent.append(text)
         return True
-    monkeypatch.setattr(notify, "wa_send", wa)
+    monkeypatch.setattr(notify, "phone_send", wa)
     assert asyncio.run(notify.resend_missed()) is False
     assert [m["text"] for m in missed()] == [SUMMARY], "the one-liner landed and is not sent twice"

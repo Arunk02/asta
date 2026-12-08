@@ -2,7 +2,7 @@
 # Install Asta as always-running background services (macOS launchd).
 #
 # What this gives you:
-#   - Asta + WhatsApp bridge start at login and restart automatically if they crash.
+#   - Asta starts at login and restart automatically if they crash.
 #   - Screen off / locked: keeps running (normal for background processes).
 #   - Lid open on AC power: a separate com.asta.caffeinate agent runs `caffeinate
 #     -si` to prevent system sleep. It is deliberately NOT wrapped around the
@@ -25,15 +25,7 @@ mkdir -p data/logs ~/Library/LaunchAgents
 
 UID_N=$(id -u)
 
-# The WhatsApp bridge is its own launchd job, not a child of the server: launchd
-# kills a job's whole process group when it exits, so a child bridge died with a
-# crashed server and its "server down" alert could never be sent. The server
-# sees ~/Library/LaunchAgents/com.asta.whatsapp.plist and stands down its own
-# supervisor (app/wa_bridge.py), so there is never a second bridge on port 8323.
-# Order matters: the bridge plist is copied before anything is reloaded, so the
-# new server never spawns a child; the server is reloaded before the bridge job,
-# so the old server's child (stopped with it) has freed the port first.
-SERVICES="com.asta.server com.asta.whatsapp com.asta.caffeinate"
+SERVICES="com.asta.server com.asta.caffeinate"
 
 if [ "$1" = "remove" ]; then
   for svc in $SERVICES; do
@@ -44,8 +36,7 @@ if [ "$1" = "remove" ]; then
   exit 0
 fi
 
-echo "NOTE: stop any dev instances first (ports 8321/8323 must be free)."
-cp deploy/com.asta.whatsapp.plist ~/Library/LaunchAgents/
+echo "NOTE: stop any dev instances first (port 8321 must be free)."
 for svc in $SERVICES; do
   cp "deploy/$svc.plist" ~/Library/LaunchAgents/
   # bootout is ASYNCHRONOUS: launchd tears the old job down in the background,
@@ -66,7 +57,7 @@ done
 echo
 echo "Asta is now a background service:"
 echo "  UI:      http://127.0.0.1:8321"
-echo "  logs:    tail -f data/logs/server.log data/logs/whatsapp.log"
+echo "  logs:    tail -f data/logs/server.log"
 echo "  status:  launchctl print gui/$UID_N/com.asta.server | head -20"
 echo
 echo "Teams/Outlook NOTIFICATION watching (the instant 'you were pinged' trigger)"

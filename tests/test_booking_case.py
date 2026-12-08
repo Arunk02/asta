@@ -503,7 +503,7 @@ def test_the_voice_bench_never_reaches_his_whatsapp():
     was asking for silence."""
     from pathlib import Path
     src = (Path(__file__).resolve().parents[1] / "scripts" / "voice_bench.py").read_text()
-    assert "_notify.wa_send = _kept" in src and "_notify.notify = _kept" in src
+    assert "_notify.phone_send = _kept" in src and "_notify.notify = _kept" in src
 
 
 # --- the log tool shows an id's trail, not only its errors ---------------------------

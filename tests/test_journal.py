@@ -22,7 +22,7 @@ def _seed():
     store.record_outcome("turn", "false_send_claim", subject=conv["id"], detail="Sent to Pat")
     t = store.create_task("Fix the date mapping", "code", "p", "ws")
     store.update_task(t["id"], status="failed", error="checkout missing")
-    store.add_trace(conv["id"], "claude_cli", "whatsapp", 1200, 30_000, 10, 5, 0, 0, 10, ["x"])
+    store.add_trace(conv["id"], "claude_cli", "teams", 1200, 30_000, 10, 5, 0, 0, 10, ["x"])
 
 
 def test_a_day_is_recorded_to_a_local_file_and_reviewed(tmp_path, monkeypatch):

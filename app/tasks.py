@@ -29,7 +29,7 @@ import uuid
 from pathlib import Path
 
 from . import (agents, claude_cli, clip, copilot_cli, guardrails, repo_ops, roles, store, task_fence,
-               wa_format, workspace_tools)
+               phone_format, workspace_tools)
 
 
 class _LimitPaused(Exception):
@@ -1845,9 +1845,9 @@ def _phone_text(result: str, limit: int = 1100, head_first: bool = False) -> str
         block = keep[start:end]
         head = "*" + block[0].strip("*# ") + "*"
         if kind == "tree":
-            shape += [head] + wa_format.reflow_tree(block[1:]) + [wa_format.LEGEND, ""]
+            shape += [head] + phone_format.reflow_tree(block[1:]) + [phone_format.LEGEND, ""]
         else:
-            shape += ["🔄 " + head] + wa_format.reflow_flow(block[1:]) + [""]
+            shape += ["🔄 " + head] + phone_format.reflow_flow(block[1:]) + [""]
     shape = shape[:-1] if shape else shape
     cut = {i for (st, en), _ in spans for i in range(st, en)}
     rest = [ln for i, ln in enumerate(keep) if i not in cut]
@@ -3843,7 +3843,7 @@ async def _send_full_plan(task_id: int, t: dict, plan: str) -> str:
         return ""
     store.add_task_event(task_id, "plan", f"full plan sent: {path.name} ({path.parent.name[:10]})")
     try:
-        sent = await notify.wa_document(str(path), f"Plan #{task_id} — {clip.clip(t.get('title', ''), 60)}")
+        sent = await notify.phone_file(str(path), f"Plan #{task_id} — {clip.clip(t.get('title', ''), 60)}")
     except Exception:                                        # noqa: BLE001
         sent = False
     return (f"📎 The whole plan is attached as {path.name} ({len(plan.splitlines())} lines).\n"

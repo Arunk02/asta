@@ -274,15 +274,15 @@ async def _to_helper(msg: dict) -> bool:
 
 
 async def to_chat(text: str) -> bool:
-    """The whole answer, in his WhatsApp — what "the details are in the chat" promises."""
+    """The whole answer, in his Teams channel — what "the details are in the chat" promises."""
     from . import notify
     try:
-        delivered = await notify.wa_send("🎙 " + text.strip())
+        delivered = await notify.phone_send("🎙 " + text.strip())
     except Exception as exc:
         store.record_outcome("voice", "chat_failed", detail=str(exc)[:200])
         return False
     if not delivered:
-        store.record_outcome("voice", "chat_failed", detail="WhatsApp delivery unavailable")
+        store.record_outcome("voice", "chat_failed", detail="Teams channel delivery unavailable")
     else:
         store.record_outcome("voice", "chat_sent", detail=f"{len(text.strip())} characters")
     return bool(delivered)

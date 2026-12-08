@@ -53,7 +53,7 @@ def _reg(monkeypatch, **avail):
     monkeypatch.setattr(agent_mod, "quota_down", lambda name: False)
 
 
-def _say(conv, text, sink=None, channel="whatsapp"):
+def _say(conv, text, sink=None, channel="teams"):
     return asyncio.run(main._dispatch(conv, text, sink or _Sink(), channel))
 
 

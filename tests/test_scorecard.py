@@ -25,7 +25,7 @@ def test_an_empty_system_is_judged_na_not_good():
 
 def test_replies_are_measured_on_phone_channels_with_first_word():
     for total, first in ((60_000, 48_000), (20_000, 5_000), (30_000, 9_000)):
-        store.add_trace("c", "claude_cli", "whatsapp", first, total, 2, 10, 100_000, 0, 5, [],
+        store.add_trace("c", "claude_cli", "teams", first, total, 2, 10, 100_000, 0, 5, [],
                         context_tokens=120_000, measured=True)
     card = scorecard.compute()
     row = _row(card, "reply_p50")
@@ -86,7 +86,7 @@ def test_corrections_count_only_his_frustration():
                  "Continue now — do not wait for me. why is it slow",
                  "Retrigger again",
                  "thanks, looks good"):
-        store.add_ui_message("c", "user", text, {"channel": "whatsapp"})
+        store.add_ui_message("c", "user", text, {"channel": "teams"})
     c = scorecard.corrections(time.time() - 3600, time.time() + 1)
     assert c == {"messages": 4, "corrections": 2}
 

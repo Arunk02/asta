@@ -191,10 +191,10 @@ def test_a_bare_yes_from_the_phone_starts_the_analysis(monkeypatch):
     offers.for_ci_failure("Arunk02/asta", "build.yml", "main", "https://gh/run/1")
 
     out = asyncio.run(main._dispatch({"id": "c1", "model": "claude"}, "yes",
-                                     _Sink(), "whatsapp"))
+                                     _Sink(), "teams"))
     assert out == "task"                               # a turn really started
     assert "root cause" in started["prompt"].lower()
-    assert started["channel"] == "whatsapp"
+    assert started["channel"] == "teams"
     assert offers.pending() is None                    # and the offer is consumed
 
 
@@ -205,7 +205,7 @@ def test_a_no_closes_the_offer_without_starting_work(monkeypatch):
     offers.for_ci_failure("Arunk02/asta", "build.yml", "main", "https://gh/run/1")
     sink = _Sink()
     assert asyncio.run(main._dispatch({"id": "c1", "model": "claude"}, "not now",
-                                      sink, "whatsapp")) is None
+                                      sink, "teams")) is None
     assert offers.pending() is None
     assert any("Dropped it" in str(p) for p in sink.sent)
 
@@ -217,7 +217,7 @@ def test_naming_a_destination_answers_the_share_step(monkeypatch):
                         lambda c, p, s, ch: started.update(prompt=p) or "task")
     offers.offer("share_build", "PR raised", "https://gh/pull/11", "Where to share?")
     asyncio.run(main._dispatch({"id": "c1", "model": "claude"}, "share it with Priya",
-                               _Sink(), "whatsapp"))
+                               _Sink(), "teams"))
     assert "Priya" in started["prompt"]                 # his words became the destination
 
 
@@ -230,15 +230,15 @@ def test_changing_the_subject_keeps_the_offer_but_a_later_yes_sees_it_first(monk
     offers.for_ci_failure("Arunk02/asta", "build.yml", "main", "https://gh/run/1")
     sink = _Sink()
     asyncio.run(main._dispatch({"id": "c1", "model": "claude"},
-                               "what meetings do I have tomorrow?", sink, "whatsapp"))
+                               "what meetings do I have tomorrow?", sink, "teams"))
     assert offers.pending() is not None, "a colleague's or a CI ask is not lost"
     assert any("Still open" in str(p) for p in sink.sent), "he is told once"
     started.clear()
     later = _Sink()
-    asyncio.run(main._dispatch({"id": "c1", "model": "claude"}, "yes", later, "whatsapp"))
+    asyncio.run(main._dispatch({"id": "c1", "model": "claude"}, "yes", later, "teams"))
     assert not started and offers.pending() is not None, "a later yes does not fire it blind"
     assert any("Still open from earlier" in str(p) for p in later.sent)
-    asyncio.run(main._dispatch({"id": "c1", "model": "claude"}, "yes", _Sink(), "whatsapp"))
+    asyncio.run(main._dispatch({"id": "c1", "model": "claude"}, "yes", _Sink(), "teams"))
     assert started and offers.pending() is None, "the next yes answers what he just saw"
 
 
@@ -312,7 +312,7 @@ def test_a_yes_to_a_staged_write_runs_the_call_and_never_a_brain(monkeypatch):
     offers.staged_write("jira_comment", {"key": "PROJ-1", "text": "Blocked."},
                         "s", "Blocked.", "Post it?")
     sink = _Sink()
-    out = asyncio.run(main._dispatch({"id": "c1", "model": "claude"}, "yes", sink, "whatsapp"))
+    out = asyncio.run(main._dispatch({"id": "c1", "model": "claude"}, "yes", sink, "teams"))
     assert out is None                                   # no turn was started
     assert ran["op"]["args"]["text"] == "Blocked."       # the recorded words, verbatim
     assert any("Commented on PROJ-1" in str(p) for p in sink.sent)
@@ -329,7 +329,7 @@ def test_a_failed_write_is_reported_rather_than_swallowed(monkeypatch):
     monkeypatch.setattr(main.ops, "run", boom)
     offers.staged_write("jira_comment", {"key": "P-1", "text": "x"}, "s", "c", "Post it?")
     sink = _Sink()
-    asyncio.run(main._dispatch({"id": "c1", "model": "claude"}, "yes", sink, "whatsapp"))
+    asyncio.run(main._dispatch({"id": "c1", "model": "claude"}, "yes", sink, "teams"))
     said = " ".join(str(p) for p in sink.sent)
     assert "403" in said and "Couldn't" in said
 
@@ -340,7 +340,7 @@ def test_declining_a_staged_write_runs_nothing(monkeypatch):
                         lambda op: pytest.fail("a declined write must never run"))
     offers.staged_write("jira_transition", {"key": "P-1", "to_status": "Done"},
                         "s", "c", "Move it?")
-    asyncio.run(main._dispatch({"id": "c1", "model": "claude"}, "no", _Sink(), "whatsapp"))
+    asyncio.run(main._dispatch({"id": "c1", "model": "claude"}, "no", _Sink(), "teams"))
     assert offers.pending() is None
 
 
@@ -414,7 +414,7 @@ def test_ignoring_a_named_request_drops_it_and_leaves_the_running_task_alone(mon
     sink = _Sink()
     asyncio.run(main._dispatch({"id": "c1", "model": "claude"},
                                "no ignore rajendra request , dont need to do anything",
-                               sink, "whatsapp"))
+                               sink, "teams"))
     assert offers.pending() is None
     assert any("Dropped it" in str(p) for p in sink.sent)
     assert store.get_task(t["id"])["status"] == "running"

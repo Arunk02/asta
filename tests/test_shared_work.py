@@ -156,7 +156,7 @@ def test_present_task_sends_the_question_not_the_guess(monkeypatch):
 def test_draft_waiting_only_for_a_staged_answer_on_that_thread():
     from app import loop
     conv = store.create_conversation(model="claude_cli", workspace=None)
-    store.kv_set("wa_conversation", conv["id"])
+    store.kv_set("teams_channel_conversation", conv["id"])
     t = store.create_task("ask", "analysis", "Priya Nair is asking: that thing merged?", None, "Priya Nair")
     store.update_task(t["id"], status="done")
     answers.remember_meta(t["id"], who="Priya Nair", need="", chat="Priya Nair", group=False,
@@ -202,7 +202,7 @@ def test_review_route_runs_review_pr_without_a_brain(monkeypatch):
 
     conv = store.create_conversation(model="claude_cli", workspace=None)
     sink = Sink()
-    asyncio.run(main._dispatch(conv, "review booking PR 3501", sink, "whatsapp"))
+    asyncio.run(main._dispatch(conv, "review booking PR 3501", sink, "teams"))
     assert got == [("3501", "telikos-booking-service", "review booking PR 3501")]
     assert any("reviewing PR #3501" in m.get("text", "") for m in sink.out)
 

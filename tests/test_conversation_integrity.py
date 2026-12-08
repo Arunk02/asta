@@ -43,7 +43,7 @@ def test_a_side_answer_lands_in_the_main_conversation(monkeypatch):
     monkeypatch.setattr(main, "_run_turn", fake_turn)
 
     async def go():
-        side = main._start_side_turn(conv, "tell me the exact issue", Sink(), "whatsapp")
+        side = main._start_side_turn(conv, "tell me the exact issue", Sink(), "teams")
         assert side is not None
         await side
 
@@ -128,7 +128,7 @@ def test_answer_n_to_a_dead_question_goes_on_to_the_brain(monkeypatch):
     monkeypatch.setattr(main, "_start_turn", fake_start)
     sink = Sink()
     asyncio.run(main._dispatch(conv, f"answer {q['id']} you just told me it is svc-alpha",
-                               sink, "whatsapp", skip_new_gates=True))
+                               sink, "teams", skip_new_gates=True))
     assert not any("Answer delivered" in (p.get("text") or "") for p in sink.sent)
     assert started and "you just told me it is svc-alpha" in started[0]
     assert "Target svc-beta, or svc-alpha?" in started[0]

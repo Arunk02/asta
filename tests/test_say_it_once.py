@@ -155,7 +155,7 @@ def test_do_the_change_and_create_pr_approves_the_waiting_plan_without_a_brain(m
     t = store.create_task("Enable MX as single-click country", "code", "p", None)
     store.update_task(t["id"], status="awaiting_approval", result=PLAN_178)
     sink = _Sink()
-    assert asyncio.run(main._dispatch(conv, "no do the change and create PR", sink, "whatsapp")) is None
+    assert asyncio.run(main._dispatch(conv, "no do the change and create PR", sink, "teams")) is None
     assert approved == [t["id"]]
     assert go.ships(t["id"]), "and the PR is raised when it finishes — he already asked"
     assert "No more asks" in str(sink.sent)
@@ -179,7 +179,7 @@ def test_a_waiting_draft_does_not_swallow_his_go_ahead(monkeypatch, quiet):
     t = store.create_task("Enable MX as single-click country", "code", "p", None)
     store.update_task(t["id"], status="done", result="Implemented")
     sink = _Sink()
-    assert asyncio.run(main._dispatch(conv, "push and raise PR", sink, "whatsapp")) is None
+    assert asyncio.run(main._dispatch(conv, "push and raise PR", sink, "teams")) is None
     assert shipped == [t["id"]]
     assert loop.awaiting(conv["id"]), "the draft is still waiting for its own answer"
 
@@ -190,7 +190,7 @@ def test_go_on_a_running_task_is_remembered_for_when_it_finishes(monkeypatch, qu
     t = store.create_task("Enable MX", "code", "p", None)
     store.update_task(t["id"], status="running")
     sink = _Sink()
-    asyncio.run(main._dispatch(conv, "push and raise PR", sink, "whatsapp"))
+    asyncio.run(main._dispatch(conv, "push and raise PR", sink, "teams"))
     assert go.ships(t["id"])
     assert "the moment it's done" in str(sink.sent)
 
@@ -492,7 +492,7 @@ def test_what_they_add_while_it_is_being_worked_reaches_him_with_the_draft(monke
 
     from app import notify as notify_mod
     monkeypatch.setattr(notify_mod, "notify", notify)
-    store.kv_set("wa_conversation", _conv()["id"])
+    store.kv_set("teams_channel_conversation", _conv()["id"])
     tid = _answer_task("teams:Sankalp Grover", "Sankalp Grover",
                        "Can we enable single click for Mexico", "running", age=300)
     kept = asyncio.run(answers.note_followup("teams:Sankalp Grover", "Sankalp Grover",
@@ -523,7 +523,7 @@ def test_a_follow_up_after_the_draft_is_shown_is_said_once(monkeypatch):
     from app import notify as notify_mod
     monkeypatch.setattr(notify_mod, "notify", notify)
     cid = _conv()["id"]
-    store.kv_set("wa_conversation", cid)
+    store.kv_set("teams_channel_conversation", cid)
     tid = _answer_task("teams:Sankalp Grover", "Sankalp Grover", "enable Mexico", "done", age=900)
     loop.stage(cid, {"type": "answer", "kind": "send", "what": "x", "to": "Sankalp Grover",
                      "channel": "teams", "task_id": tid, "_shown": time.time()})
@@ -678,7 +678,7 @@ def _nudge(monkeypatch, *, staged=False, task=None):
 
     monkeypatch.setattr(responder, "respond", respond)
     cid = _conv()["id"]
-    store.kv_set("wa_conversation", cid)
+    store.kv_set("teams_channel_conversation", cid)
     if staged:
         loop.stage(cid, {"type": "answer", "kind": "send", "what": "x", "to": "Vinish Kumar",
                          "channel": "teams", "thread": "teams:Vinish Kumar", "_shown": time.time()})
@@ -812,7 +812,7 @@ def test_rerun_it_reruns_the_failed_jobs_without_a_brain(monkeypatch):
     store.update_task(tid, status="pr_ci_failed")
     monkeypatch.setattr(main, "_start_turn", _no_brain)
     sink = _Sink()
-    assert asyncio.run(main._dispatch(_conv(), "rerun it", sink, "whatsapp")) is None
+    assert asyncio.run(main._dispatch(_conv(), "rerun it", sink, "teams")) is None
     assert any(a[0][:4] == ("gh", "run", "rerun", "777") and "--failed" in a[0] for a in ran)
     assert "re-running the failed jobs" in str(sink.sent)
 
@@ -854,7 +854,7 @@ def test_a_question_about_finished_work_does_not_reopen_it(monkeypatch):
     store.update_task(t["id"], status="done", result="Implemented")
     tasks.link_task(conv["id"], t["id"])
     sink = _Sink()
-    asyncio.run(main._dispatch(conv, f"task {t['id']} done ? how long it will take ?", sink, "whatsapp"))
+    asyncio.run(main._dispatch(conv, f"task {t['id']} done ? how long it will take ?", sink, "teams"))
     assert f"#{t['id']}" in str(sink.sent) and "done" in str(sink.sent)
 
 
@@ -1156,7 +1156,7 @@ def test_the_same_answer_is_not_put_to_him_twice_in_a_day(monkeypatch):
 
     from app import notify as notify_mod
     monkeypatch.setattr(notify_mod, "notify", notify)
-    store.kv_set("wa_conversation", _conv()["id"])
+    store.kv_set("teams_channel_conversation", _conv()["id"])
     kw = dict(who="Vinish Kumar", need="wants to connect", chat="Vinish Kumar", group=False,
               analysis="", reply="Sure bro, what time works for you?")
     assert asyncio.run(answers.present(**kw)) is True
@@ -1697,7 +1697,7 @@ def test_an_answer_still_waits_for_his_send(monkeypatch):
         raise AssertionError("an answer went out without his send")
 
     monkeypatch.setattr(chat_watch, "_say", say)
-    store.kv_set("wa_conversation", _conv()["id"])
+    store.kv_set("teams_channel_conversation", _conv()["id"])
     t = store.create_task("Vinish Kumar asked", "analysis", "p", None)
     answers.remember_meta(t["id"], who="Vinish Kumar", need="x", chat="Vinish Kumar",
                           group=False, thread="teams:Vinish Kumar")

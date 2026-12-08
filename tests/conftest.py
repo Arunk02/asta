@@ -166,15 +166,12 @@ def _no_machine_side_effects(monkeypatch):
                         lambda name: "" if name == "automatic teams replies" else section(name))
     monkeypatch.setattr(call_audio, "SWITCH_AUDIO", "/nonexistent/SwitchAudioSource")
     monkeypatch.setattr(voice, "BASE", "http://127.0.0.1:9")    # nothing listens on 9
-    # The third door, and the only one that reaches a PERSON. `notify.wa_send`
-    # posts to WA_BRIDGE_URL, which defaults to the bridge running on his laptop,
-    # so five tests have been pushing real WhatsApp messages to him on every run
-    # of the suite — four "🎙️ Your mic is on an unknown device…" and one
-    # "📞 Talked to Alex…". He counted more than two hundred in three days and
-    # asked what was bloating his phone; it was the tests. Same treatment as the
-    # microphone and the voice server: the code path still runs, the message
-    # reaches a closed port. A test ABOUT delivery patches `wa_send` itself.
-    monkeypatch.setenv("WA_BRIDGE_URL", "http://127.0.0.1:9")
+    # The third door, and the only one that reaches a PERSON: his phone. Five
+    # tests once pushed real messages to him on every run of the suite (more
+    # than two hundred in three days). The Teams channel is off in every test
+    # unless the test turns it on: no chat named, no webhook.
+    monkeypatch.setenv("ASTA_TEAMS_CHANNEL_CHAT", "")
+    monkeypatch.setenv("ASTA_TEAMS_WEBHOOK_URL", "")
     # The one limit message waits to gather tasks that pause together; a test
     # must not sleep 20 seconds for it.
     monkeypatch.setenv("ASTA_LIMIT_NOTICE_GATHER_SECONDS", "0")
@@ -224,8 +221,6 @@ def _no_machine_side_effects(monkeypatch):
     # The live Asta's Chrome runs on this Mac; its size is not the suite's.
     from app import teams_bridge as _tb
     monkeypatch.setattr(_tb, "profile_mb", lambda: 0.0)
-    from app import health as _health
-    monkeypatch.setattr(_health, "WA_RECHECK_SECONDS", 0.0)   # the bridge is a stub here
     prname._OPEN.update(at=0.0, lines=[])
     yield
 

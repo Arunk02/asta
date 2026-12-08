@@ -118,7 +118,7 @@ def test_his_yes_through_the_chat_path_ships_the_pr(monkeypatch):
     t = _at_gate()
     seen = []
     monkeypatch.setattr(tasks, "reply", lambda tid, text: seen.append((tid, text)) or "ok")
-    asyncio.run(main._dispatch(_conv(), f"{t['id']} ship", _Sink(), "whatsapp"))
+    asyncio.run(main._dispatch(_conv(), f"{t['id']} ship", _Sink(), "teams"))
     assert seen and seen[0][0] == t["id"]
     assert go.ships(t["id"])
 

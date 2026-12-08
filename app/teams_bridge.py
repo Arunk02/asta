@@ -1911,8 +1911,29 @@ class SendHeld(RuntimeError):
     """Nothing was typed: the send's gate said to hold it."""
 
 
-async def send_automatic(chat: str, text: str) -> str:
-    """Send an unapproved acknowledgement and attribute only its verified message."""
+def send_only_to() -> list[str]:
+    """ASTA_TEAMS_SEND_ONLY_TO: when set, the only chats any Teams send may reach
+    (comma-separated names). For a live test: nothing can reach a colleague,
+    approved or not, whatever path the send came from."""
+    raw = os.environ.get("ASTA_TEAMS_SEND_ONLY_TO", "")
+    return [c.strip().lower() for c in raw.split(",") if c.strip()]
+
+
+def check_send_target(chat: str) -> None:
+    """Raises SendHeld when the send-only list is set and `chat` is not on it."""
+    only = send_only_to()
+    if only and (chat or "").strip().lower() not in only:
+        store.record_outcome("teams", "send refused: not on ASTA_TEAMS_SEND_ONLY_TO",
+                             subject=(chat or "")[:80])
+        raise SendHeld(f"sends are limited to {', '.join(only)} (ASTA_TEAMS_SEND_ONLY_TO)")
+
+
+async def send_automatic(chat: str, text: str, files: list[str] | None = None,
+                         allow_group: bool = False) -> str:
+    """Send an unapproved acknowledgement and attribute only its verified message.
+
+    `files` — local paths already passed by app/attachments.check.
+    `allow_group` — only for his own Teams channel chat (app/teams_channel.py)."""
     from . import steward, writing
     if steward.held_for(chat):
         store.record_outcome("thread", "held back", subject=chat[:80],
@@ -1921,6 +1942,8 @@ async def send_automatic(chat: str, text: str) -> str:
     text = writing.fit_address(text, chat)    # every caller, not only chat_watch._say
     token = _automatic_send.set(chat)
     try:
+        if files or allow_group:
+            return await send_message(chat, text, allow_group=allow_group, files=files)
         return await send_message(chat, text)
     finally:
         _automatic_send.reset(token)
@@ -2010,6 +2033,7 @@ async def send_message(chat: str, text: str, allow_group: bool = False,
     by its own row and never resolved to a person in it.
     """
     from . import senior
+    check_send_target(chat)
     senior.check(chat)        # manager and above: only with his yes, whoever calls
     started_at = time.time()
     STARTED.append(started_at)
@@ -3066,6 +3090,7 @@ async def send_voice_note(chat: str, text: str, allow_group: bool = False) -> st
     virtual device would mute Arun's own next call.
     """
     from . import call_audio, senior, voice
+    check_send_target(chat)
     senior.check(chat)
     audio = await voice.speak(text)
     if not audio:

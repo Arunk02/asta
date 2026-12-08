@@ -62,7 +62,7 @@ def test_a_newer_task_for_the_same_person_takes_over_the_draft(monkeypatch):
 
     from app import notify as n
     monkeypatch.setattr(n, "notify", notify)
-    store.kv_set("wa_conversation", "phone-conv")
+    store.kv_set("teams_channel_conversation", "phone-conv")
     old = store.create_task(title="Vinish Kumar asked: create a story", kind="analysis", prompt="x",
                             workspace="booking", teams_chat="Vinish Kumar")["id"]
     time.sleep(0.01)

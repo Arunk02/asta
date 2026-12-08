@@ -56,7 +56,7 @@ def _his_morning():
 
 def _say(conv, text):
     sink = Sink()
-    asyncio.run(main._dispatch(conv, text, sink, "whatsapp"))
+    asyncio.run(main._dispatch(conv, text, sink, "teams"))
     return sink
 
 

@@ -35,7 +35,7 @@ from pydantic_ai.messages import (
 )
 
 from . import agent as agent_mod
-from . import activity, asking, attention, briefing, capabilities, ci_watch, claude_cli, context_build, copilot_cli, daemon, delivery, diagnostics, digest, evolve, followup, frontdesk, health, instructions, jira, learn, llm_meter, logsetup, loop, mcp_loader, memory, msnotify, notify, offers, ops, outlook, policy, refresh, reminders, relevance, resume, quiet, router, quality, scorecard, selector_health, store, tasks, teams_bridge, telegram, tool_index, wa_bridge, wake, work_intent, workspace, workspace_tools
+from . import activity, asking, attention, briefing, capabilities, ci_watch, claude_cli, context_build, copilot_cli, daemon, delivery, diagnostics, digest, evolve, followup, frontdesk, health, instructions, jira, learn, llm_meter, logsetup, loop, mcp_loader, memory, msnotify, notify, offers, ops, outlook, policy, refresh, reminders, relevance, resume, quiet, router, quality, scorecard, selector_health, store, tasks, teams_bridge, teams_channel, telegram, tool_index, wake, work_intent, workspace, workspace_tools
 
 from .workworld import nightly as workworld_nightly
 
@@ -157,6 +157,8 @@ async def startup() -> None:
         daemon.start("msnotify", _msnotify_loop)
     if telegram.enabled():
         daemon.start("telegram", lambda: telegram.poll_loop(_telegram_turn))
+    if teams_channel.enabled():
+        daemon.start("teams_channel", lambda: teams_channel.poll_loop(_teams_channel_turn))
     if teams_bridge.enabled():
         # The voice model's cold start is 11.4 seconds; every later utterance is
         # 1.05. Paying it here means the first call of the day does not pay it in
@@ -253,19 +255,10 @@ async def startup() -> None:
     daemon.start("delivery_chase", delivery.chase_loop)
     daemon.start("delivery_flush", delivery.flush_loop)
     daemon.start("learning", _learning_loop)
-    # The WhatsApp bridge runs as its own launchd job when installed (so it, and
-    # its "server down" alert, outlive a server crash); otherwise it is our child:
-    # started with the server and restarted on crash.
-    if wa_bridge.enabled():
-        asyncio.create_task(wa_bridge.supervise())
 
 
 @app.on_event("shutdown")
 async def _shutdown() -> None:
-    # Stop only the bridge WE started; a hand-started or launchd bridge is left
-    # running. Without this, a restart would orphan the Node child and the next
-    # start would find the port taken.
-    await wa_bridge.stop()
     # The Teams browser is now kept alive between operations rather than launched
     # per call — which means it is Asta's to close. A restart would otherwise
     # leave an orphaned Chromium holding the profile, and the next start would
@@ -556,8 +549,8 @@ def api_status():
         "memories": len(memory.list_memories()),
         "teams_watcher": msnotify.status(),
         "telegram": telegram.status(),
+        "teams_channel": teams_channel.status(),
         "teams_bridge": teams_bridge.status(),
-        "wa_bridge": wa_bridge.status(),
         "ci_watch": ci_watch.status(),
         "daemons": daemon.status(),
         "wake": wake.status(),
@@ -1511,12 +1504,6 @@ async def api_use_app(request: Request):
                                                           b.get("args") or {})}
 
 
-@app.post("/api/voice-note", dependencies=[Depends(require_auth)])
-async def api_voice_note(request: Request):
-    b = await request.json()
-    return {"ok": True, "detail": await agent_mod.leave_voice_note(b.get("text", ""))}
-
-
 @app.post("/api/app-task", dependencies=[Depends(require_auth)])
 async def api_app_task(request: Request):
     b = await request.json()
@@ -1912,32 +1899,6 @@ def api_traces(limit: int = 30):
     return {"summary": store.trace_summary(), "recent": store.list_traces(limit)}
 
 
-@app.get("/api/wa/status", dependencies=[Depends(require_auth)])
-async def api_wa_status():
-    return await notify.wa_status()
-
-
-@app.post("/api/wa/create-group", dependencies=[Depends(require_auth)])
-async def api_wa_create_group():
-    """Create the dedicated assistant group chat on WhatsApp and lock the bridge to it."""
-    result = await notify.wa_create_group(agent_mod.assistant_name())
-    if result is None:
-        raise HTTPException(503, "WhatsApp bridge is not running")
-    return result
-
-
-@app.post("/api/wa/config", dependencies=[Depends(require_auth)])
-async def api_wa_config(request: Request):
-    """Forward enable/disable + allowed-JID changes to the bridge (persisted there)."""
-    body = await request.json()
-    result = await notify.wa_config(
-        {k: body[k] for k in ("enabled", "allowed_jid") if k in body}
-    )
-    if result is None:
-        raise HTTPException(503, "WhatsApp bridge is not running")
-    return result
-
-
 _MODEL_PREFERENCE_KEY = "chat_model_preference"
 
 
@@ -1956,72 +1917,14 @@ def _channel_model(conv: dict) -> str:
 
 async def run_on_phone(text: str) -> None:
     """Do something on his phone conversation as if he had just asked it — the
-    answer is pushed to WhatsApp. For work he asked to be done LATER."""
-    conv_id = store.kv_get("wa_conversation")
+    answer is pushed to his Teams channel. For work he asked to be done LATER."""
+    conv_id = teams_channel.conversation_id()
     conv = store.get_conversation(conv_id) if conv_id else None
     if conv is None:
         return
     conv["model"] = _channel_model(conv)
-    store.add_ui_message(conv["id"], "user", text, {"channel": "whatsapp", "via": "scheduled"})
-    await _dispatch(conv, text, PushSink(notify.wa_send, conv["id"]), "whatsapp")
-
-
-@app.post("/api/wa/incoming", dependencies=[Depends(require_auth)])
-async def api_wa_incoming(request: Request):
-    """The WhatsApp bridge posts user messages here; reply goes back to the same chat."""
-    text = (await request.json()).get("text", "").strip()
-    if not text:
-        return {"reply": ""}
-    conv_id = store.kv_get("wa_conversation")
-    conv = store.get_conversation(conv_id) if conv_id else None
-    if conv is None:
-        conv = store.create_conversation(model=agent_mod.default_chat_model(), workspace=None)
-        store.update_conversation(conv["id"], title="WhatsApp")
-        store.kv_set("wa_conversation", conv["id"])
-    conv["model"] = _channel_model(conv)
-    # The bridge uses this HTTP reply as the answer, so a quick turn comes back
-    # in-band. A long one would hold the request past the bridge's timeout and
-    # look like a dead channel — so past the deadline we ack and push the answer.
-    # Mid-turn steering still works: a follow-up arrives as its own request.
-    sink = HybridSink(notify.wa_send, conv["id"])
-    job = await _dispatch(conv, text, sink, "whatsapp")
-    if job is not None:
-        done, _pending = await asyncio.wait({job}, timeout=WA_INBAND_TIMEOUT)
-        if not done:
-            sink.handoff()
-            return {"reply": _working_note(conv["id"], text), "working": True}
-    reply = (sink.text() or "")[:3500]
-    notify.note_reply(reply)          # on his phone now: never pushed again as news
-    return {"reply": reply}
-
-
-def _working_note(cid: str, text: str) -> str:
-    """What it is DOING, not merely that it is doing something.
-
-    Every turn that outran the WhatsApp deadline answered with the same sentence
-    — "⏳ on it — I'll send the answer here in a moment" — whatever he had asked
-    for. Ten identical acks in a row say nothing about whether it understood him,
-    and that ack is the one moment he could cheaply correct it if it had not:
-    "when ever i ask to work on someting, on it will update it samething same
-    diagloue and it is not proactive here".
-
-    Everything here is already known at this instant — the task it just spawned,
-    or the shape of the ask — so this costs nothing and can be checked against
-    what actually happens next.
-    """
-    live = tasks.live_tasks_for(cid)
-    if live:
-        row = store.get_task(live[-1]) or {}
-        title = (row.get("title") or "").strip()
-        # Only a task THIS message started. "H69LMCN6KZY check do we received
-        # this booking" was answered "⏳ #201 — Fix Contract Test failure…"
-        # because #201 was waiting on a plan from an hour before (1 Oct).
-        if title and float(row.get("created_at") or 0) >= time.time() - WA_INBAND_TIMEOUT - 5:
-            return f"⏳ #{live[-1]} — {title[:100]}. I'll report back here."
-    # Nothing to say beyond "working" — and that is said without a message: the
-    # bridge reacts 👀 to his message and shows "typing…" until the answer
-    # lands (1 Oct: "whenever I send something I get this quick reply").
-    return ""
+    store.add_ui_message(conv["id"], "user", text, {"channel": "teams", "via": "scheduled"})
+    await _dispatch(conv, text, PushSink(notify.phone_send, conv["id"]), "teams")
 
 
 async def _telegram_turn(text: str) -> str:
@@ -2038,6 +1941,20 @@ async def _telegram_turn(text: str) -> str:
     # poll loop keep reading — that's what lets a follow-up land mid-turn.
     sink = PushSink(telegram.send, conv["id"])
     await _dispatch(conv, text, sink, "telegram")
+    return ""
+
+
+async def _teams_channel_turn(text: str) -> str:
+    """His message in the Teams channel chat; the reply goes back the same way."""
+    conv_id = teams_channel.conversation_id()
+    conv = store.get_conversation(conv_id) if conv_id else None
+    if conv is None:
+        conv = store.create_conversation(model=agent_mod.default_chat_model(), workspace=None)
+        store.update_conversation(conv["id"], title="Teams")
+        store.kv_set(teams_channel.CONV_KEY, conv["id"])
+    conv["model"] = _channel_model(conv)
+    sink = PushSink(notify.phone_send, conv["id"])
+    await _dispatch(conv, text, sink, "teams")
     return ""
 
 
@@ -2116,93 +2033,8 @@ class Emitter:
         return
 
 
-# How long the WhatsApp bridge's request may wait for an in-band answer before we
-# ack and switch to pushing. Below any sane bridge/proxy timeout.
-WA_INBAND_TIMEOUT = float(os.environ.get("ASTA_WA_INBAND_TIMEOUT", "20"))
-
-
-class HybridSink:
-    """Sink for the WhatsApp bridge, which POSTs a message and uses our HTTP reply
-    as the answer.
-
-    Quick turns answer in-band — that's the contract the bridge depends on, and
-    pushing instead leaves the chat silent. But a long agentic turn would hold
-    that request open past the bridge's timeout, which looks exactly like the
-    channel being broken. So past a deadline we hand off: ack immediately, then
-    deliver the real answer through the bridge's /send.
-    """
-
-    def __init__(self, send, conv_id: str) -> None:
-        self._send = send                # async (text: str) -> bool
-        self.conv_id = conv_id
-        self.alive = True
-        self._parts: list[str] = []
-        self._pushing = False
-
-    async def send(self, payload: dict) -> None:
-        typ = payload.get("type")
-        if typ == "done":
-            if self._pushing:
-                await self._finish()
-            return
-        if typ == "delta":
-            self._parts.append(payload.get("text", ""))
-        elif typ == "note":
-            self._parts.append("\n" + payload.get("text", "") + "\n")
-        elif typ == "error":
-            self._parts.append(f"\n⚠️ {payload.get('message', 'error')}\n")
-
-    def text(self) -> str:
-        out = "".join(self._parts).strip()
-        self._parts.clear()
-        return out
-
-    def handoff(self) -> None:
-        """Turn ran long — everything from here goes out via push instead."""
-        self._pushing = True
-
-    async def close(self) -> None:
-        """Flush whatever is buffered, even though no "done" ever arrived.
-
-        This is the fix for three hours of silence. A turn that FAILS never sends
-        "done" — it sends {"type": "error"} and returns — and a turn that pauses,
-        or stages a send on a phone channel, returns without one too. All three
-        buffered their text here and then dropped it on the floor, so the answer
-        to "⏳ on it" was nothing, forever, with no way to tell a dead brain from
-        a slow one.
-
-        Delivery cannot depend on the happy path being taken. Whatever is left
-        when the turn ends goes out.
-        """
-        if not self._pushing:
-            return          # still in-band: the HTTP reply carries it
-        await self._finish()
-
-    async def _finish(self) -> None:
-        """The last push of a handed-off turn — marked as the answer, so the
-        bridge stops "typing…" and ticks his message. Once."""
-        if getattr(self, "_finished", False):
-            out = self.text()
-            if out:
-                with contextlib.suppress(Exception):
-                    await self._send(out[:4000])
-            return
-        self._finished = True
-        out = self.text()
-        failed = out.lstrip().startswith("⚠️")
-        if out:
-            with contextlib.suppress(Exception):
-                try:
-                    await self._send(out[:4000], done=True)
-                except TypeError:
-                    await self._send(out[:4000])
-            return
-        with contextlib.suppress(Exception):
-            await notify.wa_done(ok=not failed)
-
-
 class PushSink:
-    """Sink for headless channels (Telegram/WhatsApp). Same interface as Emitter,
+    """Sink for headless channels (Teams, Telegram). Same interface as Emitter,
     so ONE turn-runner drives every channel — but instead of streaming to a
     socket it buffers the reply and delivers it in a single push per turn via the
     channel's own send function. Notes (the '✚ adding…' / '⏹ stopped…' acks) and
@@ -2249,7 +2081,7 @@ class PushSink:
                     await self._send(text[:4000])
 
     async def close(self) -> None:
-        """Same guarantee as HybridSink: a turn that ends without "done" still
+        """A turn that ends without "done" still
         delivers what it produced. Notes and errors already went out as they
         happened here, so this only catches half-streamed deltas."""
         await self.send({"type": "done"})
@@ -2831,7 +2663,7 @@ async def redo_loop() -> None:
             continue
         store.kv_set(_REDO_KEY, "[]")
         for item in items:
-            if time.time() - float(item.get("at") or 0) > REDO_MAX_AGE or item.get("channel") != "whatsapp":
+            if time.time() - float(item.get("at") or 0) > REDO_MAX_AGE or item.get("channel") != "teams":
                 continue
             conv = store.get_conversation(item["cid"])
             if conv is None:
@@ -2839,13 +2671,12 @@ async def redo_loop() -> None:
             conv["model"] = _channel_model(conv)
             when = time.strftime("%H:%M", time.localtime(float(item["at"])))
             with contextlib.suppress(Exception):
-                await notify.wa_send(f"↻ A brain with tools is back — doing your {when} message "
-                                     f"properly now: “{item['text'][:120]}”")
-            sink = HybridSink(notify.wa_send, conv["id"])
-            sink.handoff()
+                await notify.phone_send(f"↻ A brain with tools is back — doing your {when} "
+                                         f"message properly now: “{item['text'][:120]}”")
+            sink = PushSink(notify.phone_send, conv["id"])
             store.record_outcome("turn", "redone", subject=conv["id"], detail=item["text"][:200])
             with contextlib.suppress(Exception):
-                job = await _dispatch(conv, item["text"], sink, "whatsapp")
+                job = await _dispatch(conv, item["text"], sink, "teams")
                 if job is not None:
                     await job
                 await sink.close()
@@ -2853,7 +2684,7 @@ async def redo_loop() -> None:
 
 async def _run_turn_streaming(out, conv: dict, user_text: str, model_name: str,
                               channel: str = "web") -> None:
-    if model_name in TOOLLESS_BRAINS and channel in ("whatsapp", "telegram"):
+    if model_name in TOOLLESS_BRAINS and channel in ("telegram", "teams"):
         _queue_redo(conv["id"], user_text, channel)
         store.record_outcome("turn", "toolless", subject=model_name, detail=user_text[:200])
         await out.send({"type": "note", "text": (
@@ -3061,7 +2892,7 @@ async def ws_chat(ws: WebSocket) -> None:
 # One place, shared by every channel, that decides what a message MEANS relative
 # to work already running for that conversation — a fresh turn, a free local
 # status answer, an augment folded into the running work, or a redirect that
-# stops it. Web streams through an Emitter; Telegram/WhatsApp push through a
+# stops it. Web streams through an Emitter; Teams/Telegram push through a
 # PushSink; the routing is identical.
 
 # The turn currently answering each conversation, so a correction can stop it.
@@ -3083,10 +2914,10 @@ def _queue_followup(cid: str, text: str, sink, channel: str) -> None:
 
 
 def _deferred_sink(cid: str, channel: str):
-    if channel == "whatsapp":
-        return PushSink(notify.wa_send, cid)
     if channel == "telegram":
         return PushSink(telegram.send, cid)
+    if channel == "teams":
+        return PushSink(notify.phone_send, cid)
 
     async def send(text: str) -> bool:
         await notify.notify(f"💬 Queued message from the web chat:\n{text}", "answer",
@@ -4273,7 +4104,7 @@ async def _send_after_call(op: dict, cid: str, staged: dict | None) -> None:
         if not answers.origin_allowed(staged):
             answers._record_rejected_origin(staged)
             line = "The group answer is no longer allowed. Nothing was sent after the call."
-            store.add_ui_message(cid, "assistant", line, {"via": "after-call", "channel": "whatsapp"})
+            store.add_ui_message(cid, "assistant", line, {"via": "after-call", "channel": "teams"})
             await notify.notify(line, "send", urgency="direct", considered=True)
             await answers.next_after(cid)
             return
@@ -4282,7 +4113,7 @@ async def _send_after_call(op: dict, cid: str, staged: dict | None) -> None:
         if not await answers.review_is_current(staged["review_origin"]):
             line = f"🔄 {staged['review_origin']['ref']} changed or could not be verified. " \
                    "Nothing sent; the review needs to be checked again."
-            store.add_ui_message(cid, "assistant", line, {"via": "after-call", "channel": "whatsapp"})
+            store.add_ui_message(cid, "assistant", line, {"via": "after-call", "channel": "teams"})
             await notify.notify(line, "send", urgency="direct", considered=True)
             return
     try:
@@ -4296,7 +4127,7 @@ async def _send_after_call(op: dict, cid: str, staged: dict | None) -> None:
         if staged:
             loop.stage(cid, staged)
             line += "\nThe draft is still waiting — say “send” to try again."
-    store.add_ui_message(cid, "assistant", line, {"via": "after-call", "channel": "whatsapp"})
+    store.add_ui_message(cid, "assistant", line, {"via": "after-call", "channel": "teams"})
     await notify.notify(line, "send", urgency="direct", considered=True)
 
 
@@ -5708,8 +5539,6 @@ async def _dispatch(conv: dict, user_text: str, sink, channel: str = "web",
         await sink.send({"type": "note",
                          "text": "💬 a couple of answers already in flight — "
                                  "I'll take this one next."})
-        if isinstance(sink, HybridSink):
-            sink.handoff()
         return None
     if intent == "new_task":
         # A SEPARATE piece of work. Neither folded in — that is what put one
@@ -5720,8 +5549,6 @@ async def _dispatch(conv: dict, user_text: str, sink, channel: str = "web",
         await sink.send({"type": "note",
                          "text": "🆕 that's a separate task — I'll start it as its own, "
                                  "and leave the running one alone."})
-        if isinstance(sink, HybridSink):
-            sink.handoff()
         return None
     if intent == "ambiguous":
         # Not clearly a refinement of the running work, so DON'T glue it on —
@@ -5730,8 +5557,6 @@ async def _dispatch(conv: dict, user_text: str, sink, channel: str = "web",
         _queue_followup(cid, user_text, sink, channel)
         await sink.send({"type": "note",
                          "text": "💬 still finishing the previous one — I'll answer this right after."})
-        if isinstance(sink, HybridSink):
-            sink.handoff()
         return None
     # redirect — the running work is wrong now; stop it and take this instead.
     prev.cancel()

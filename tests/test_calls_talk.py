@@ -133,7 +133,7 @@ def test_asking_whether_to_send_is_not_a_claim_that_it_was_sent():
 
 def _phone():
     conv = store.create_conversation(model="claude_cli", workspace=None)
-    store.kv_set("wa_conversation", conv["id"])
+    store.kv_set("teams_channel_conversation", conv["id"])
     return conv
 
 

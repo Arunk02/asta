@@ -178,7 +178,7 @@ def test_the_bench_never_sends_a_document_to_his_real_phone(monkeypatch, tmp_pat
     async def explode(*a, **k):                     # the real door, wired to fail
         raise AssertionError("the bench reached the real WhatsApp bridge")
 
-    monkeypatch.setattr(notify, "wa_document", explode)
+    monkeypatch.setattr(notify, "phone_file", explode)
     w = W.World()
     w.install()
     try:
@@ -225,10 +225,9 @@ def test_the_bench_never_speaks_to_him_for_real(monkeypatch, tmp_path):
     w = W.World()
     w.install()
     try:
-        out = asyncio.run(voice.voice_note("two lines while you walk"))
-        assert out["sent"] is True
+        audio = asyncio.run(voice.speak("two lines while you walk"))
+        assert audio.startswith(b"RIFF")
         assert w.spoke == ["two lines while you walk"]
-        assert any("voice" in d["caption"] for d in w.documents)
     finally:
         w.uninstall()
 

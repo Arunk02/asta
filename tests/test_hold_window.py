@@ -39,7 +39,7 @@ def pushed(monkeypatch):
         out.append(("tg", text))
         return True
 
-    monkeypatch.setattr(notify, "wa_send", wa)
+    monkeypatch.setattr(notify, "phone_send", wa)
     monkeypatch.setattr(notify.telegram, "send", tg)
     return out
 
@@ -180,7 +180,7 @@ def test_a_held_item_he_answered_meanwhile_is_dropped_on_release(monkeypatch, pu
     sent = "\n".join(t for _, t in pushed)
     assert "Ravi: any update?" in sent
     assert "Sam: can you check?" not in sent
-    assert out["whatsapp"]
+    assert out["teams"]
 
 
 def test_a_release_with_everything_answered_sends_nothing(monkeypatch, pushed):

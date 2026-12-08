@@ -122,7 +122,7 @@ def test_the_chat_route_answers_the_switch_without_a_brain(helper, monkeypatch):
 
     conv = store.create_conversation(model="claude_cli", workspace=None)
     sink = Sink()
-    run(main._dispatch(conv, "voice on", sink, "whatsapp"))
+    run(main._dispatch(conv, "voice on", sink, "teams"))
     assert vm.state()["speaker"] is True and "Voice on" in str(sink.sent)
 
 
@@ -146,7 +146,7 @@ def test_with_voice_on_an_update_is_said_instead_of_pushed(helper, monkeypatch):
 
     async def deliver(text, **k):
         pushed.append(text)
-        return {"whatsapp": True}
+        return {"teams": True}
 
     monkeypatch.setattr(notify, "deliver", deliver)
     vm._STATE.update(speaker=True)
@@ -161,7 +161,7 @@ def test_a_question_still_goes_to_his_phone_while_the_mic_is_off(helper, monkeyp
 
     async def deliver(text, **k):
         pushed.append(text)
-        return {"whatsapp": True}
+        return {"teams": True}
 
     monkeypatch.setattr(notify, "deliver", deliver)
     vm._STATE.update(speaker=True, mic=False)
@@ -173,7 +173,7 @@ def test_a_question_still_goes_to_his_phone_while_the_mic_is_off(helper, monkeyp
 
 def test_what_does_not_concern_him_is_never_said(helper, monkeypatch):
     async def deliver(text, **k):
-        return {"whatsapp": True}
+        return {"teams": True}
 
     monkeypatch.setattr(notify, "deliver", deliver)
     vm._STATE.update(speaker=True)
@@ -188,7 +188,7 @@ def test_voice_off_means_whatsapp_exactly_as_before(helper, monkeypatch):
 
     async def deliver(text, **k):
         pushed.append(text)
-        return {"whatsapp": True}
+        return {"teams": True}
 
     monkeypatch.setattr(notify, "deliver", deliver)
     run(notify.notify("✅ Task #205 done", "task", urgency="direct", considered=True))
@@ -444,7 +444,7 @@ def test_the_first_sentence_is_said_while_the_rest_is_still_being_written(helper
 
 def test_voice_has_its_own_session_and_keeps_the_selected_model(helper, monkeypatch):
     phone = store.create_conversation(model="copilot", workspace="booking")
-    store.kv_set("wa_conversation", phone["id"])
+    store.kv_set("teams_channel_conversation", phone["id"])
     store.kv_set("chat_model_preference", "copilot")
     store.kv_set("voice_conversation", "")
     monkeypatch.setattr(main, "_channel_model", lambda conv: conv["model"])
@@ -462,7 +462,7 @@ def test_voice_has_its_own_session_and_keeps_the_selected_model(helper, monkeypa
     assert seen[0][0] == seen[1][0] != phone["id"]
     assert seen[0][1:] == ("copilot", None, "First voice question?", "voice")
     assert seen[1][3] == "Follow-up?"
-    assert store.kv_get("wa_conversation") == phone["id"]
+    assert store.kv_get("teams_channel_conversation") == phone["id"]
     run(vm.set_mode(mic=False, why="finished talking"))
     assert not store.kv_get("voice_conversation")
     run(vm.set_mode(mic=True, why="new sitting"))
@@ -993,9 +993,9 @@ def test_a_still_cut_off_question_is_not_sent_as_a_new_turn(helper, decided):
 def test_voice_context_cap_is_below_the_slow_recorded_prompt(monkeypatch):
     monkeypatch.setenv("ASTA_SESSION_MAX_TOKENS", "100000")
     assert main.session_max_tokens("voice") == 24000
-    assert main.session_max_tokens("whatsapp") == 100000
+    assert main.session_max_tokens("teams") == 100000
     monkeypatch.delenv("ASTA_SESSION_MAX_TOKENS")
-    assert main.session_max_tokens("whatsapp") == 70000
+    assert main.session_max_tokens("teams") == 70000
     monkeypatch.setenv("ASTA_SESSION_MAX_TOKENS", "100000")
     monkeypatch.setenv("ASTA_SESSION_MAX_TOKENS", "16000")
     assert main.session_max_tokens("voice") == 16000
@@ -1505,7 +1505,7 @@ def chat(monkeypatch):
         pushed.append(text)
         return True
 
-    monkeypatch.setattr(notify, "wa_send", wa_send)
+    monkeypatch.setattr(notify, "phone_send", wa_send)
     return pushed
 
 
@@ -1531,7 +1531,7 @@ def test_a_failed_chat_delivery_is_not_claimed_aloud(helper, monkeypatch):
     async def unavailable(text, done=False):
         return False
 
-    monkeypatch.setattr(notify, "wa_send", unavailable)
+    monkeypatch.setattr(notify, "phone_send", unavailable)
     vm._STATE.update(speaker=True)
     run(vm.say_lines(LONG))
     assert vm.IN_CHAT not in helper.said()

@@ -3,11 +3,11 @@
 **A personal engineering assistant that runs on your laptop.**
 
 Asta reads your repos, Jira, mail, Teams and CI, does the work in the background,
-and reaches you on WhatsApp or Telegram. It never ships, sends or merges anything
+and reaches you in Teams. It never ships, sends or merges anything
 you did not approve.
 
 ```
-you ── web · WhatsApp · Telegram · voice
+you ── web · Teams · voice
  │
 Asta ── front desk → task engine → attention → hands
  │
@@ -38,7 +38,6 @@ brains ── Copilot CLI · Claude CLI · LM Studio · API keys
 git clone https://github.com/Arunk02/asta && cd asta
 python3.13 -m venv .venv && .venv/bin/pip install -e ".[test]"
 .venv/bin/playwright install chromium          # Teams / Outlook
-(cd whatsapp && npm install)                   # WhatsApp bridge
 cp .env.example .env                           # every setting is documented there
 .venv/bin/python -m uvicorn app.main:app --port 8321
 ```
@@ -89,7 +88,7 @@ that runs Asta; the screen fallback also needs *Accessibility*.
 ```
 
 Tests and the bench run in a sandbox: a temp database, scripted brains, and every
-outward door — WhatsApp, Teams, files, voice, your apps — replaced by a recorder.
+outward door — Teams, files, voice, your apps — replaced by a recorder.
 A reported bug gets a failing scenario before it gets a fix.
 
 ## Layout
@@ -100,7 +99,6 @@ app/graph/      checkpointed threads (LangGraph)
 app/workworld/  the scenario bench
 agents/         task pipelines        skills/   playbooks
 tests/          tests + bench scenarios (tests/workworld/*.yaml)
-whatsapp/       WhatsApp bridge (Baileys)
 ui/             web UI (PWA)
 deploy/         launchd install
 ```

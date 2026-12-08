@@ -47,12 +47,12 @@ def test_a_rehearsal_push_stays_in_the_bell(monkeypatch):
     async def wa(text, *a, **k):
         sent.append(text)
         return True
-    monkeypatch.setattr(notify, "wa_send", wa)
+    monkeypatch.setattr(notify, "phone_send", wa)
 
     async def run():
         rehearsal.enter(_task("e2e"))
         return await notify.notify("plan ready for calc", "task", urgency="direct")
     out = asyncio.run(run())
-    assert out.get("rehearsal") and not out["whatsapp"]
+    assert out.get("rehearsal") and not out["teams"]
     assert sent == []
     assert not rehearsal.active()     # the run's context did not leak out

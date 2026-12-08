@@ -91,7 +91,7 @@ def _dispatch(text: str, monkeypatch):
     monkeypatch.setattr(main, "_start_turn", lambda c, t, s, ch: started.append(t))
     conv = store.create_conversation("claude_cli", None)
     sink = Sink()
-    asyncio.run(main._dispatch(conv, text, sink, "whatsapp", skip_new_gates=True))
+    asyncio.run(main._dispatch(conv, text, sink, "teams", skip_new_gates=True))
     return sink, started
 
 

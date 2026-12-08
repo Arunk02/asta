@@ -87,11 +87,11 @@ def test_a_review_a_task_staged_a_moment_ago_is_not_posted_by_his_send(monkeypat
     offers.drop_all()
     _review_offer(from_task=True)
     conv, sink = _conv(), _Sink()
-    asyncio.run(main._dispatch(conv, "Send", sink, "whatsapp"))
+    asyncio.run(main._dispatch(conv, "Send", sink, "teams"))
     assert ran == [], "his Send was for something else; the review was never shown to him"
     assert "just came in" in str(sink.sent) and "PR #1459" in str(sink.sent)
     assert offers.pending() and offers.pending().shown, "shown now — answerable next time"
-    asyncio.run(main._dispatch(conv, "yes", _Sink(), "whatsapp"))
+    asyncio.run(main._dispatch(conv, "yes", _Sink(), "teams"))
     assert ran and ran[0]["name"] == "pr_review_inline"
 
 
@@ -104,7 +104,7 @@ def test_send_does_not_post_a_review_even_one_he_has_seen(monkeypatch, told):
     offers.drop_all()
     _review_offer(from_task=False)
     sink = _Sink()
-    asyncio.run(main._dispatch(_conv(), "Send", sink, "whatsapp"))
+    asyncio.run(main._dispatch(_conv(), "Send", sink, "teams"))
     assert "that is a post, not a message" in str(sink.sent)
     assert offers.pending(), "still open for his yes"
 
@@ -113,7 +113,7 @@ def test_an_offer_he_has_not_seen_survives_him_changing_the_subject(monkeypatch,
     monkeypatch.setattr(main, "_start_turn", lambda *a, **k: None)
     offers.drop_all()
     _review_offer(from_task=True)
-    asyncio.run(main._dispatch(_conv(), "what is the status of the CT fix", _Sink(), "whatsapp"))
+    asyncio.run(main._dispatch(_conv(), "what is the status of the CT fix", _Sink(), "teams"))
     assert offers.pending(), "never shown — it is not something he moved on from"
 
 
@@ -150,11 +150,11 @@ def test_send_after_asking_about_someone_else_asks_which(monkeypatch, told):
     _stage(conv["id"], "Fake Internal Team", "Two blocking ones: the rename breaks lookups.",
            who="Komal Jayswal")
     sink = _Sink()
-    asyncio.run(main._dispatch(conv, "Send", sink, "whatsapp"))
+    asyncio.run(main._dispatch(conv, "Send", sink, "teams"))
     assert sent == [], "Komal's draft is not the Shabda message"
     assert "Fake Internal Team" in str(sink.sent) and "Shabda" in str(sink.sent)
     assert loop.awaiting(conv["id"])
-    asyncio.run(main._dispatch(conv, "Send", _Sink(), "whatsapp"))
+    asyncio.run(main._dispatch(conv, "Send", _Sink(), "teams"))
     assert sent and sent[0]["args"]["to"] == "Fake Internal Team", "his second send means it"
 
 
@@ -171,7 +171,7 @@ def test_send_right_after_asking_for_that_draft_goes_straight(monkeypatch, told)
     conv = _conv()
     store.add_ui_message(conv["id"], "user", "inform vinish the PR is raised", {})
     _stage(conv["id"], "Vinish Kumar", "bro raised the PR")
-    asyncio.run(main._dispatch(conv, "Send", _Sink(), "whatsapp"))
+    asyncio.run(main._dispatch(conv, "Send", _Sink(), "teams"))
     assert sent and sent[0]["args"]["to"] == "Vinish Kumar"
 
 
@@ -184,7 +184,7 @@ def test_a_send_that_fails_leaves_the_draft_waiting(monkeypatch, told):
     conv = _conv()
     _stage(conv["id"], "Shabda Anubhav, Vinish, +2", "checked PR 94, not the cause")
     sink = _Sink()
-    asyncio.run(main._dispatch(conv, "send", sink, "whatsapp"))
+    asyncio.run(main._dispatch(conv, "send", sink, "teams"))
     assert "Not sent" in str(sink.sent) and "still waiting" in str(sink.sent)
     assert loop.awaiting(conv["id"])["what"] == "checked PR 94, not the cause"
 
@@ -212,7 +212,7 @@ def test_a_send_during_asta_s_own_call_goes_out_when_the_call_ends(monkeypatch, 
     sink = _Sink()
 
     async def go():
-        await main._dispatch(conv, "send", sink, "whatsapp")
+        await main._dispatch(conv, "send", sink, "teams")
         for _ in range(20):
             await real_sleep(0)
 
@@ -442,7 +442,7 @@ def test_nothing_is_said_once_he_has_answered_himself(monkeypatch):
 def test_automatic_ack_does_not_hide_a_finished_answer(monkeypatch, told):
     now = time.time()
     chat = "Vinish Kumar"
-    store.kv_set("wa_conversation", _conv()["id"])
+    store.kv_set("teams_channel_conversation", _conv()["id"])
     store.save_teams_messages([{"key": "question", "chat": chat, "sender": chat,
                                 "text": "Please review my PR", "sent_at": now - 120}])
     store.record_automatic_teams_message("asta-ack", chat)
@@ -506,7 +506,7 @@ def test_an_answer_he_already_gave_is_not_staged_again(monkeypatch, told):
     now = time.time()
     chat = "Shabda Anubhav, Vinish, +2"
     request = "Arunkumar, please review the email service issue"
-    store.kv_set("wa_conversation", _conv()["id"])
+    store.kv_set("teams_channel_conversation", _conv()["id"])
     store.save_teams_messages([{"key": "s1", "chat": chat, "sender": "Shabda Anubhav Dev",
                                 "text": request, "sent_at": now - 240,
                                 "stamp": ""}])
@@ -566,10 +566,10 @@ def test_a_brain_that_stalls_silent_hands_the_message_on(monkeypatch):
     stalled = turn_budget.TurnStopped(turn_budget.Stop("idle", 138.0, 120.0, []))
     sink = _Sink()
     assert asyncio.run(main._after_stall(sink, _conv(), "why u not reading teams", "copilot",
-                                         "whatsapp", stalled)) is True
+                                         "teams", stalled)) is True
     assert ran == ["claude_cli"] and "stalled without answering" in str(sink.sent)
     spoke = turn_budget.TurnStopped(turn_budget.Stop("idle", 138.0, 120.0, ["half an answer"]))
-    assert asyncio.run(main._after_stall(sink, _conv(), "x", "copilot", "whatsapp", spoke)) is False, \
+    assert asyncio.run(main._after_stall(sink, _conv(), "x", "copilot", "teams", spoke)) is False, \
         "it said something — that is reported, not re-asked"
 
 
@@ -584,7 +584,7 @@ def test_his_teams_status_is_set_without_a_brain(monkeypatch):
     monkeypatch.setattr(tb, "set_presence", presence)
     monkeypatch.setattr(main, "_start_turn", _no_brain)
     sink = _Sink()
-    asyncio.run(main._dispatch(_conv(), "change the teams status into away", sink, "whatsapp"))
+    asyncio.run(main._dispatch(_conv(), "change the teams status into away", sink, "teams"))
     assert set_to == ["away"] and "Appear away" in str(sink.sent)
     assert main._PRESENCE_CMD.match("change the teams status into offline or away") is None, \
         "two choices is a question for him, not a setting"
@@ -633,16 +633,6 @@ def test_a_plan_waiting_for_his_yes_does_not_swallow_an_unrelated_follow_up(monk
     store.add_ui_message(conv["id"], "assistant",
                          f"📋 PLAN #{t['id']} Fix Contract Test failure on email PR 675", {})
     assert main._conversation_is_on_task(conv["id"], t["id"])
-
-
-def test_the_working_note_names_only_a_task_this_message_started(monkeypatch):
-    conv = _conv()
-    t = store.create_task("Fix Contract Test failure on email PR 675", "code", "p", None)
-    store.update_task(t["id"], status="awaiting_approval")
-    monkeypatch.setattr(tasks, "live_tasks_for", lambda cid: [t["id"]])
-    store_get = store.get_task
-    monkeypatch.setattr(store, "get_task", lambda i: {**store_get(i), "created_at": time.time() - 3600})
-    assert f"#{t['id']}" not in main._working_note(conv["id"], "H69LMCN6KZY check do we received this booking")
 
 
 # --- manager and above: only on his "send" -------------------------------------------
@@ -698,7 +688,7 @@ def test_no_automatic_line_goes_to_them_it_is_staged_for_him(above, monkeypatch,
         return chat
 
     monkeypatch.setattr(tb, "send_message", send)
-    store.kv_set("wa_conversation", _conv()["id"])
+    store.kv_set("teams_channel_conversation", _conv()["id"])
     assert asyncio.run(chat_watch._say("Praveen Kumar", "checking, will update you")) is False
     assert sent == []
     staged = loop.awaiting(answers.phone_conversation())
@@ -1000,7 +990,7 @@ def test_an_unapproved_one_or_one_to_his_manager_waits_for_his_yes(monkeypatch, 
         raise AssertionError("sent without his yes")
 
     monkeypatch.setattr(ops, "run", run)
-    store.kv_set("wa_conversation", _conv()["id"])
+    store.kv_set("teams_channel_conversation", _conv()["id"])
     reminders.schedule_send("Praveen Kumar", "status: both PRs merged", time.time() - 5, approved=True)
     asyncio.run(reminders.fire_due())
     staged = loop.awaiting(answers.phone_conversation())
@@ -1043,53 +1033,6 @@ def test_every_turn_starts_from_his_open_work(monkeypatch):
 
 # --- WhatsApp: 👀, "typing…", ✅ — no filler message ----------------------------------
 
-def test_the_answer_after_a_long_turn_is_marked_as_the_answer(monkeypatch):
-    pushed: list[tuple] = []
-
-    async def wa(text, done=False):
-        pushed.append((text, done))
-        return True
-
-    sink = main.HybridSink(wa, "c1")
-    sink.handoff()
-    asyncio.run(sink.send({"type": "delta", "text": "No booking H69LMCN6KZY in UAT either."}))
-    asyncio.run(sink.send({"type": "done"}))
-    assert pushed == [("No booking H69LMCN6KZY in UAT either.", True)]
-
-
-def test_a_long_turn_that_ends_with_nothing_to_say_still_ticks_his_message(monkeypatch):
-    from app import notify
-    ticked: list[bool] = []
-
-    async def done(ok=True):
-        ticked.append(ok)
-        return True
-
-    async def wa(text, done=False):
-        raise AssertionError("nothing to send")
-
-    monkeypatch.setattr(notify, "wa_done", done)
-    sink = main.HybridSink(wa, "c1")
-    sink.handoff()
-    asyncio.run(sink.close())
-    assert ticked == [True]
-    asyncio.run(sink.close())
-    assert ticked == [True], "once"
-
-
-def test_the_bridge_shows_working_without_a_message():
-    import pathlib
-    import shutil
-    import subprocess
-    js = (pathlib.Path(main.__file__).resolve().parents[1] / "whatsapp" / "bridge.js").read_text()
-    assert 'sendPresenceUpdate("composing"' in js and '"👀"' in js and '"✅"' in js
-    assert 'req.url === "/done"' in js and "data.working" in js
-    node = shutil.which("node")
-    if node:
-        path = pathlib.Path(main.__file__).resolve().parents[1] / "whatsapp" / "bridge.js"
-        assert subprocess.run([node, "--check", str(path)], capture_output=True).returncode == 0
-
-
 # --- 2 Oct: a blank chat name threw the browser away 500 times ---------------------------
 
 def test_a_blank_chat_name_is_refused_without_touching_the_browser(monkeypatch):
@@ -1126,7 +1069,6 @@ def test_what_the_page_last_reported_is_kept_for_a_look():
     assert seen["rows"] == ["*Muted group one", "Vinish Kumar"]
     chat_watch._RAIL.update(order=[], unread=set(), at=0.0)
     chat_watch._HOT.clear()
-
 
 
 # --- 2 Oct: a chat left unread was re-opened every minute, forever ----------------------
@@ -1285,7 +1227,7 @@ def test_a_colleague_answer_is_set_aside_not_lost_when_he_asks_something_else(mo
     _stage(conv["id"], "Fake Colleague", "Checked both — the first one stands.")
     asyncio.run(main._dispatch(
         conv, "open https://example.test/org/repo/actions and tell me if develop passed",
-        _Sink(), "whatsapp"))
+        _Sink(), "teams"))
     assert prompts and "set aside" in prompts[0] and "did NOT approve" not in prompts[0]
     back = [i for i in answers._load_queue() if i.get("to") == "Fake Colleague"]
     assert back and back[0]["what"] == "Checked both — the first one stands."
@@ -1300,7 +1242,7 @@ def test_a_draft_he_asked_for_is_set_aside_too_not_dropped(monkeypatch, told):
     loop.stage(conv["id"], {"kind": "send", "what": "which one bro, A or B?", "to": "Fake Colleague",
                             "channel": "teams", "to_group": False})
     asyncio.run(main._dispatch(
-        conv, "review this PR https://example.test/org/repo/pull/7", _Sink(), "whatsapp"))
+        conv, "review this PR https://example.test/org/repo/pull/7", _Sink(), "teams"))
     assert prompts and "set aside" in prompts[0]
     back = [i for i in answers._load_queue() if i.get("to") == "Fake Colleague"]
     assert back and back[0]["what"] == "which one bro, A or B?" and back[0]["his_draft"]

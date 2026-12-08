@@ -332,7 +332,7 @@ def pushes(monkeypatch):
         return False
 
     from app import notify as notify_mod, presence, delivery
-    monkeypatch.setattr(notify_mod, "wa_send", wa)
+    monkeypatch.setattr(notify_mod, "phone_send", wa)
     monkeypatch.setattr(notify_mod.telegram, "send", tg)
     monkeypatch.setattr(delivery, "hold_for_quiet", lambda u, p: False)
     monkeypatch.setattr(delivery, "should_batch", lambda p: False)
@@ -360,7 +360,7 @@ async def test_the_same_news_from_two_sources_buzzes_once(pushes, ledger_on):
     text = "Priya: the booking service is throwing NPEs in prod"
     first = await notify_mod.notify(text, "outlook", urgency="direct")
     second = await notify_mod.notify(text, "teams", urgency="direct")
-    assert first["whatsapp"] is True
+    assert first["teams"] is True
     assert second.get("suppressed") is True, "it buzzed twice for one thing"
     assert len(pushes) == 1
 
@@ -394,7 +394,7 @@ async def test_a_caller_that_already_asked_is_not_asked_twice(pushes, ledger_on)
     text = "Alex mentioned you in Team Booking"
     out = await notify_mod.notify(text, "teams", considered=True)
     again = await notify_mod.notify(text, "teams", considered=True)
-    assert out["whatsapp"] is True and again["whatsapp"] is True, \
+    assert out["teams"] is True and again["teams"] is True, \
         "an already-considered push was suppressed by a second consideration"
 
 

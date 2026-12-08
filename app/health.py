@@ -1,6 +1,6 @@
 """Self-health check — ping Arun ONLY when something breaks (or recovers).
 
-Many moving parts (WhatsApp bridge, Telegram, Teams session, LM Studio, Copilot,
+Many moving parts (Teams channel, Telegram, Teams session, LM Studio, Copilot,
 disk) fail silently; without this you'd discover a dead channel days later.
 Runs every 6h + on demand. Transition-based: a problem notifies once when it
 appears and once when everything is healthy again — no repeat nagging.
@@ -147,23 +147,7 @@ async def checks() -> dict[str, str]:
     """key -> problem description; empty dict = all healthy."""
     from . import agent, notify
     problems: dict[str, str] = {}
-    try:
-        wa = await notify.wa_status()
-        # The link drops 60-70 times a day and is back in 3-30 s; "not paired"
-        # at 06:06 on 15 Oct was a reconnect mid-dark-wake. Look again first.
-        for _ in range(WA_RECHECKS):
-            if wa.get("up") and wa.get("paired"):
-                break
-            await asyncio.sleep(WA_RECHECK_SECONDS)
-            wa = await notify.wa_status()
-        if not wa.get("up"):
-            problems["whatsapp"] = "bridge not running"
-        elif not wa.get("paired"):
-            problems["whatsapp"] = "not paired — scan the QR in Settings"
-        elif not wa.get("enabled"):
-            problems["whatsapp"] = "channel disabled in config"
-    except Exception as exc:
-        problems["whatsapp"] = f"bridge unreachable: {str(exc)[:60]}"
+    from . import teams_channel
     # Jira is the quietest failure of all: a rejected token does not error, it
     # answers every search with nothing — and "no tickets" looks exactly like a
     # clear sprint. Found live on 17 Sep after every Jira read had been empty.
@@ -176,6 +160,9 @@ async def checks() -> dict[str, str]:
             problems["jira"] = str(exc)
         except Exception as exc:                               # noqa: BLE001
             problems["jira"] = f"unreachable: {str(exc)[:80]}"
+    tc = teams_channel.status()
+    if tc["chat"] and tc["hint"] != "ok":
+        problems["teams_channel"] = tc["hint"]
     tg = telegram.status()
     if tg["enabled"] and not tg["bound"]:
         problems["telegram"] = "token set but chat not bound — send /start <ASTA_TOKEN> to the bot"
@@ -423,7 +410,7 @@ def drop_spent_mutes(problems: dict[str, str]) -> list[str]:
 
 def report_text(problems: dict[str, str]) -> str:
     if not problems:
-        return "All systems healthy ✓ (WhatsApp, Telegram, Teams, Copilot, LM Studio, disk)"
+        return "All systems healthy ✓ (Teams, Telegram, Copilot, LM Studio, disk)"
     quiet_keys = muted()
     return "Health check — issues found:\n" + "\n".join(
         f"• {k}: {v}" + (" (muted — say 'unmute " + k + "' to hear about it again)"
@@ -482,9 +469,6 @@ async def loop() -> None:
 VITALS_SECONDS = int(os.environ.get("ASTA_VITALS_SECONDS", "120"))
 #: Teams not read for this long while awake and logged in is an outage.
 TEAMS_STALE_SECONDS = 15 * 60
-#: Looks, 10 s apart, before WhatsApp is called down — it reconnects in seconds.
-WA_RECHECKS = 4
-WA_RECHECK_SECONDS = 10.0
 #: The ring check runs every few seconds; this long without one is missed calls.
 CALLS_STALE_SECONDS = 5 * 60
 

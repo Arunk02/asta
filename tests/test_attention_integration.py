@@ -53,7 +53,7 @@ def _no_channels(monkeypatch):
     async def _tg(text):
         return True
 
-    monkeypatch.setattr(notify, "wa_send", _wa)
+    monkeypatch.setattr(notify, "phone_send", _wa)
     monkeypatch.setattr(notify.telegram, "send", _tg)
     return sent
 

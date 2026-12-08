@@ -320,7 +320,7 @@ class World:
         """
         from app import (attention, briefing, chat_watch, claude_cli, copilot_cli, delivery,
                          jira, main, meetings, memory, notify, outlook, presence, quiet,
-                         repo_ops, store, tasks, teams_bridge, telegram, verify, wa_bridge)
+                         repo_ops, store, tasks, teams_bridge, teams_channel, telegram, verify)
         from app import apps, screen, voice
         p = self._patch
         # Registered BEFORE the first door is swapped, so a world that dies
@@ -359,8 +359,8 @@ class World:
 
         # 2. His phone. notify's own ledger/dedup logic still runs; only the
         #    delivery at the end of it is a recorder.
-        async def wa_send(text: str, done: bool = False) -> bool:
-            self.pushes.append({"text": text, "level": "whatsapp", "urgency": "direct"})
+        async def phone_send(text: str, done: bool = False) -> bool:
+            self.pushes.append({"text": text, "level": "teams", "urgency": "direct"})
             return True
 
         # Every parameter the real door takes, whether the bench reads it or not.
@@ -373,44 +373,31 @@ class World:
                             keys=(), asks=False, kind=""):
             self.pushes.append({"text": text, "level": level, "urgency": urgency})
             store.add_notification(text, level)
-            return {"whatsapp": True}
+            return {"teams": True}
 
-        #    A FILE is the other way to his phone, and it is a real HTTP post to
-        #    the bridge — which on his laptop is up and paired. Unstubbed, every
-        #    bench run that wrote a spreadsheet delivered it to him for real.
-        #    Not recorded, for the same reason as Telegram below: `files.deliver`
-        #    announces the file through notify straight after, and one file on
-        #    his phone is one interruption, not two.
-        async def wa_document(path: str, caption: str = "") -> bool:
+        #    A FILE is the other way to his phone, and it is a real post into his
+        #    Teams chat. Unstubbed, every bench run that wrote a spreadsheet
+        #    would deliver it to him for real. Not recorded, for the same reason
+        #    as Telegram below: `files.deliver` announces the file through notify
+        #    straight after, and one file on his phone is one interruption, not two.
+        async def phone_file(path: str, caption: str = "") -> bool:
             self.documents.append({"path": str(path), "caption": caption})
             return True
 
-        p.set(notify, "wa_send", wa_send)
-
-        # …and the tick on his message: a bench turn must never touch his chat.
-        async def wa_done(ok: bool = True) -> bool:
-            return True
-
-        p.set(notify, "wa_done", wa_done)
-        #    And his voice. Same door, same reason: unstubbed, every bench run
-        #    that spoke would speak to him for real — and the voice server would
-        #    be asked to synthesise it, on his laptop, at whatever hour the
+        p.set(notify, "phone_send", phone_send)
+        p.set(notify, "phone_file", phone_file)
+        p.set(teams_channel, "enabled", lambda: True)
+        #    And his voice: unstubbed, every bench run that spoke would ask the
+        #    voice server to synthesise it, on his laptop, at whatever hour the
         #    suite runs.
-        async def wa_voice(path: str, seconds: int = 1) -> bool:
-            self.documents.append({"path": str(path), "caption": f"voice {seconds}s"})
-            return True
-
         async def spoken(text: str, profile: str = "", engine: str = "",
                          voice: str = "", **kw) -> bytes:
             self.spoke.append(text)
             return b"RIFF" + b"\0" * 64          # enough to be a file, not audio
 
-        p.set(notify, "wa_document", wa_document)
-        p.set(notify, "wa_voice", wa_voice)
         p.set(voice, "speak", spoken)
         if not real_notify:
             p.set(notify, "notify", notify_fn)
-        p.set(notify, "wa_status", _async_value({"up": True, "paired": True, "enabled": True}))
         if not real_notify:
             for mod in (main, tasks, chat_watch, outlook, briefing, meetings, attention, delivery):
                 if hasattr(mod, "notify"):
@@ -419,11 +406,11 @@ class World:
         # 3. Outward doors. Every one records instead of acting.
         p.set(teams_bridge, "send_message", self._door("teams", "chat"))
         p.set(teams_bridge, "send_voice_note", self._door("teams-voice", "chat"))
-        # Telegram is HIS PHONE, the same as WhatsApp — not an outward act to a
+        # Telegram is HIS PHONE, the same as the Teams channel — not an outward act to a
         # colleague. Modelled as a door, every real push read as "sent without
         # approval" the moment the day started exercising the real notify path.
         async def tg_send(text: str, *a, **k) -> bool:
-            # Delivered, and deliberately NOT recorded: `wa_send` above already
+            # Delivered, and deliberately NOT recorded: `phone_send` above already
             # counted this push. One message on two channels is one interruption,
             # and counting it twice would double every number the day reports.
             return True
@@ -560,7 +547,6 @@ class World:
         # async, like the real one: notify awaits it (a sync double raised only
         # once the day started exercising the real notify path).
         p.set(presence, "at_laptop", _async_value(False))
-        p.set(wa_bridge, "status", lambda: {"running": True})
         p.set(quiet, "in_quiet_hours", lambda *a, **k: False)
         p.set(memory, "local_llm_complete", lambda *a, **k: None)
         # The rule reader's one completion: a scripted world asks no real model.
@@ -813,7 +799,7 @@ class Sink:
             self.world.replies.append({"type": kind, "text": payload.get("text", "")})
 
 
-def new_conversation(channel: str = "whatsapp", workspace: str | None = None,
+def new_conversation(channel: str = "teams", workspace: str | None = None,
                      model: str = "claude_cli") -> dict:
     from app import store
     conv = store.create_conversation(model=model, workspace=workspace)

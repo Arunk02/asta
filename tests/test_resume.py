@@ -174,7 +174,7 @@ def test_a_dying_brain_hands_over_the_checkpoint_not_the_request(monkeypatch):
     resume.save("c1", "fix the login test", "copilot", partial="It's the token refresh.")
 
     asyncio.run(main._cli_fallback(_Sink(), {"id": "c1"}, "fix the login test",
-                                   "copilot", "whatsapp"))
+                                   "copilot", "teams"))
     assert handed["via"] == "claude_cli"
     assert "It's the token refresh" in handed["text"]      # the work carried over
     assert "not starting it over" in handed["text"]
@@ -204,7 +204,7 @@ def test_with_nothing_available_the_work_is_parked_not_lost(monkeypatch):
 
     monkeypatch.setattr(main.agent_mod, "best_model_name", no_api)
     sink = _Sink()
-    asyncio.run(main._cli_fallback(sink, {"id": "c1"}, "the real request", "copilot", "whatsapp"))
+    asyncio.run(main._cli_fallback(sink, {"id": "c1"}, "the real request", "copilot", "teams"))
     said = " ".join(str(p) for p in sink.sent)
     assert "kept the place" in said
     assert resume.get("c1")["request"] == "the real request"   # survives for later
@@ -250,7 +250,7 @@ def test_a_fallback_that_also_dies_rolls_on_to_the_next(monkeypatch):
     monkeypatch.setattr(main.agent_mod, "runner", lambda n: object())
     resume.save("cA", "fix the sync bug", "claude_cli", partial="it's the ETA mapping")
 
-    asyncio.run(main._cli_fallback(_Sink(), {"id": "cA"}, "fix the sync bug", "claude_cli", "whatsapp"))
+    asyncio.run(main._cli_fallback(_Sink(), {"id": "cA"}, "fix the sync bug", "claude_cli", "teams"))
     assert tried == ["copilot", "local"]        # rolled Copilot -> local, no error surfaced
     assert resume.get("cA") is None             # local finished -> checkpoint consumed
 

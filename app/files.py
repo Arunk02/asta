@@ -341,11 +341,11 @@ def read(path: str, limit: int = 500) -> dict:
 
 
 async def deliver(made: Made, caption: str = "") -> dict:
-    """Put the file where he is: his phone if the bridge will carry it, else a
+    """Put the file where he is: his Teams channel if it will carry it, else a
     line telling him exactly where it is on the Mac. Never silently nowhere."""
     from . import notify, store
     line = caption or made.line()
-    sent = await notify.wa_document(made.path, line)
+    sent = await notify.phone_file(made.path, line)
     store.record_outcome("file", "delivered" if sent else "written",
                          subject=Path(made.path).name, detail=made.summary[:200])
     if sent:
@@ -355,7 +355,7 @@ async def deliver(made: Made, caption: str = "") -> dict:
         # bell still records it, which is all the second message ever added.
         store.add_notification(f"📎 {line}", "file")
         return {"sent": True, "path": made.path}
-    await notify.notify(f"📄 {line}\n\nIt is on your Mac — WhatsApp would not take it.",
+    await notify.notify(f"📄 {line}\n\nIt is on your Mac — Teams would not take it.",
                         "file", urgency="direct", considered=True)
     return {"sent": False, "path": made.path}
 

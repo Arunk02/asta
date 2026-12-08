@@ -36,7 +36,7 @@ from pathlib import Path
 from . import store
 
 WINDOW_DAYS = 14
-PHONE_CHANNELS = ("whatsapp", "telegram")
+PHONE_CHANNELS = ("teams", "telegram")
 SNAPSHOT_PREFIX = "scorecard:"
 TOKEN_METRICS_VERSION = 2
 _TOKEN_METRICS = ('tokens_per_turn', 'context_per_call', 'context_avg', 'calls_per_turn')
@@ -522,7 +522,7 @@ def compute(days: int = WINDOW_DAYS, now: float | None = None) -> dict:
             f"{vw['verified']} merged · slow end {_fmt_dur(vw['latency_p90_s'])} · tokens per merged "
             f"task {_fmt_k(vw['tokens_per_verified'])} over {vw['measured']} measured, "
             f"{vw['unmeasured']} unmeasured (Copilot reports no usage) — never counted as zero"),
-        Row("reply_p50", "WhatsApp reply time, typical", r["p50_s"], _fmt_s(r["p50_s"]),
+        Row("reply_p50", "Phone reply time, typical", r["p50_s"], _fmt_s(r["p50_s"]),
             "≤ 25 s (status answers come from state)", _judge(r["p50_s"], 25, 45),
             f"slow end {_fmt_s(r['p90_s'])} · first word {_fmt_s(r['first_word_p50_s'])}"),
         Row("context_per_call", "Largest session context in one call", r["context_per_call_max"],

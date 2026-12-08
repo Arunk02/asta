@@ -48,84 +48,6 @@ class _Chat:
         return True
 
 
-def test_a_failed_turn_still_reaches_him_after_handoff():
-    """THE bug. The turn ran long (so we acked and switched to pushing), then
-    died. The error went into the buffer and the buffer was only ever flushed by
-    a "done" the failure path does not send."""
-    chat = _Chat()
-    sink = main_mod.HybridSink(chat.send, "c1")
-    sink.handoff()                                   # "⏳ on it" already went back
-
-    async def go():
-        await sink.send({"type": "error", "message": "Copilot CLI exited 1: quota"})
-        await sink.close()                           # what the finally now guarantees
-
-    asyncio.run(go())
-    assert chat.sent, "he was told 'on it' and then never heard anything again"
-    assert "quota" in chat.sent[0]
-
-
-def test_a_paused_turn_reaches_him_too():
-    """"⏸ Paused — been at this 10 min" is a note, and the pause path returns
-    without a "done" as well. Same silence, different cause."""
-    chat = _Chat()
-    sink = main_mod.HybridSink(chat.send, "c1")
-    sink.handoff()
-
-    async def go():
-        await sink.send({"type": "note", "text": "⏸ Paused — been at this 10 min."})
-        await sink.close()
-
-    asyncio.run(go())
-    assert chat.sent and "Paused" in chat.sent[0]
-
-
-def test_a_staged_send_reaches_him_on_a_phone_channel():
-    """_present_staged_send only sends "done" when channel == "web". On WhatsApp
-    the "can I send this?" draft was buffered and dropped — so a confirmation he
-    was supposed to answer never arrived, and the turn sat waiting for a reply to
-    a question he never saw."""
-    chat = _Chat()
-    sink = main_mod.HybridSink(chat.send, "c1")
-    sink.handoff()
-
-    async def go():
-        await sink.send({"type": "delta", "text": "📤 Ready to send — can I send this?"})
-        await sink.close()
-
-    asyncio.run(go())
-    assert chat.sent and "can I send this?" in chat.sent[0]
-
-
-def test_closing_before_handoff_stays_in_band():
-    """A quick turn answers through the HTTP reply the bridge is still holding.
-    Pushing there as well would double-send every fast answer."""
-    chat = _Chat()
-    sink = main_mod.HybridSink(chat.send, "c1")
-
-    async def go():
-        await sink.send({"type": "delta", "text": "hello"})
-        await sink.close()
-
-    asyncio.run(go())
-    assert chat.sent == [], "fast turns must not be delivered twice"
-    assert "hello" in sink.text()
-
-
-def test_closing_twice_does_not_double_send():
-    chat = _Chat()
-    sink = main_mod.HybridSink(chat.send, "c1")
-    sink.handoff()
-
-    async def go():
-        await sink.send({"type": "delta", "text": "one"})
-        await sink.close()
-        await sink.close()
-
-    asyncio.run(go())
-    assert chat.sent == ["one"]
-
-
 def test_the_telegram_sink_also_closes():
     chat = _Chat()
     sink = main_mod.PushSink(chat.send, "c1")
@@ -303,13 +225,13 @@ def test_every_brain_in_the_registry_is_switchable_by_name():
 
 
 def test_switching_is_wired_once_for_every_channel():
-    """WhatsApp, Telegram and the web all reach _dispatch, so the phrasing fix
+    """Teams, Telegram and the web all reach _dispatch, so the phrasing fix
     lands on all three at once. Pinned because the alternative — a per-channel
     copy — is exactly how the two-brains-disagreeing bugs start."""
     import inspect
     src = inspect.getsource(main_mod._dispatch)
     assert "_model_request" in src
-    for fn in (main_mod.api_wa_incoming, main_mod._telegram_turn):
+    for fn in (main_mod._teams_channel_turn, main_mod._telegram_turn):
         assert "_dispatch" in inspect.getsource(fn), (
             f"{fn.__name__} does not route through the shared dispatcher")
 

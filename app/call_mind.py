@@ -449,9 +449,9 @@ async def spawn(system: str, model: str = "") -> Mind:
 async def start(who: str, topic: str, agenda: str = "", minutes: float = 0,
                 as_him: bool = False) -> Mind:
     """Prime the selected chat brain while the phone rings; keep it for this call."""
-    from . import agent, main, store
+    from . import agent, main, store, teams_channel
     selected = main._preferred_model()
-    phone = store.get_conversation(store.kv_get("wa_conversation") or "") or {}
+    phone = store.get_conversation(teams_channel.conversation_id()) or {}
     brain = main._channel_model(phone)
     if selected and selected != brain:
         raise Unavailable(f"{selected} is unavailable")

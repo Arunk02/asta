@@ -91,7 +91,7 @@ def test_it_reaches_his_phone_and_says_so_when_it_cannot(monkeypatch):
         pushed.append(text)
         return {}
 
-    monkeypatch.setattr(notify, "wa_document", wa_document)
+    monkeypatch.setattr(notify, "phone_file", wa_document)
     monkeypatch.setattr(notify, "notify", push)
     made = files.make("xlsx", "topics", rows=ROWS, title="Topics")
     assert asyncio.run(files.deliver(made))["sent"] is True
@@ -116,7 +116,7 @@ def test_the_capability_writes_checks_and_reports(monkeypatch):
     async def push(text, level="info", **kw):
         return {}
 
-    monkeypatch.setattr(notify, "wa_document", wa_document)
+    monkeypatch.setattr(notify, "phone_file", wa_document)
     monkeypatch.setattr(notify, "notify", push)
     out = asyncio.run(agent.make_file("xlsx", "topics", ROWS, "Topics per environment"))
     assert out.startswith("Sent to his phone") and "3 row(s) × 3 column(s)" in out

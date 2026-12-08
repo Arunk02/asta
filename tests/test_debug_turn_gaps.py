@@ -78,7 +78,7 @@ def test_a_class_no_repo_declares_names_nothing(repos):
 
 def test_his_own_ask_about_the_same_id_is_in_the_colleague_brief():
     cid = _conv()
-    store.kv_set("wa_conversation", cid)
+    store.kv_set("teams_channel_conversation", cid)
     store.add_ui_message(cid, "user", "QX7ZLMRBTWA check this in sit why it failed")
     note = responder.he_asked_too(CASE)
     assert "QX7ZLMRBTWA" in note and "do not stop to ask his permission" in note
@@ -87,7 +87,7 @@ def test_his_own_ask_about_the_same_id_is_in_the_colleague_brief():
 
 def test_an_old_or_unrelated_ask_does_not_count():
     cid = _conv()
-    store.kv_set("wa_conversation", cid)
+    store.kv_set("teams_channel_conversation", cid)
     store.add_ui_message(cid, "user", "QX7ZLMRBTWA check this")
     assert responder.he_asked_too(CASE, now=time.time() + 2 * 3600) == ""
     assert responder.he_asked_too("Pat Quill: can you check ZZ9ZZZZZZZZ") == ""

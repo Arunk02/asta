@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from app import notify, store, telegram
+from app import notify, store
 
 
 @pytest.fixture
@@ -23,7 +23,6 @@ def phone(monkeypatch):
         return False
 
     monkeypatch.setattr(notify, "phone_send", wa)
-    monkeypatch.setattr(telegram, "send", tg)
     monkeypatch.setattr(notify, "quiet_rule", lambda now=None: None)
     return state
 

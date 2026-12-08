@@ -322,13 +322,13 @@ scenarios:
       off — otherwise the next real fault is invisible too.
     setup:
       kv:
-        health_problems: '["telegram"]'
+        health_problems: '["lmstudio"]'
     steps:
-      - say: "ignore telegram"
+      - say: "ignore lmstudio"
       - tick: health_report
     checks:
-      - said_contains: "Muted telegram"
-      - push_lacks: "telegram"
+      - said_contains: "Muted lmstudio"
+      - push_lacks: "lmstudio"
       - push_contains: "🩺"
 
   - id: switching-brains-from-the-phone-sticks

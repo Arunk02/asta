@@ -1021,12 +1021,6 @@ async function loadSettings() {
       : t.ok
         ? `Active ✓ — watching for: ${(t.keywords || []).join(", ")}`
         : "Enabled but " + (t.reason || "not working");
-    const tg = s.telegram || {};
-    $("#tg-state").textContent = !tg.enabled
-      ? "Not configured — " + (tg.hint || "add TELEGRAM_BOT_TOKEN")
-      : tg.bound
-        ? "Connected ✓ — chat + notifications active"
-        : "Bot token set — " + (tg.hint || "bind your chat with /start");
     const tb = s.teams_bridge || {};
     $("#teamsbridge-state").textContent = !tb.enabled
       ? "Disabled (TEAMS_BRIDGE=1 to enable)."

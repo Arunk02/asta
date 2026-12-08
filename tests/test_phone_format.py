@@ -392,7 +392,7 @@ def test_crispness_is_a_rule_for_every_channel():
     from app import agent
     assert "BE CRISP" in agent.PERSONA
     assert "elaborate" in agent.PERSONA
-    for channel in ("teams", "telegram", "voice"):
+    for channel in ("teams", "voice"):
         assert channel in agent.CHANNEL_NOTES, channel
 
 
@@ -401,11 +401,10 @@ def test_the_suite_cannot_reach_his_phone():
     days. It was the suite: five tests reached his phone on every run. The phone
     channel is an outward door like the microphone and the voice server, and
     conftest turns it off — this asserts it stays that way."""
-    from app import teams_channel, telegram
+    from app import teams_channel
 
     assert teams_channel.enabled() is False
     assert teams_channel.status()["push"] is False
-    assert telegram.enabled() is False
 
 
 def test_a_markdown_table_reaches_the_phone_as_lines():

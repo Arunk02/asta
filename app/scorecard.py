@@ -36,7 +36,7 @@ from pathlib import Path
 from . import store
 
 WINDOW_DAYS = 14
-PHONE_CHANNELS = ("teams", "telegram")
+PHONE_CHANNELS = ("teams",)
 SNAPSHOT_PREFIX = "scorecard:"
 TOKEN_METRICS_VERSION = 2
 _TOKEN_METRICS = ('tokens_per_turn', 'context_per_call', 'context_avg', 'calls_per_turn')

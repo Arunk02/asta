@@ -208,7 +208,7 @@ def test_an_asking_push_goes_out_now_and_news_still_batches(monkeypatch):
 
     async def deliver(text, **k):
         sent.append(text)
-        return {"teams": True, "telegram": False}
+        return {"teams": True}
 
     monkeypatch.setattr(delivery, "should_batch", lambda *a, **k: True)
     monkeypatch.setattr(delivery, "buffer", lambda text: buffered.append(text))

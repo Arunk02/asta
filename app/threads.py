@@ -15,7 +15,7 @@ So the unit is a conversation now:
   * ``conv_threads`` holds the LIVE one: its status, what they need, a rolling
     summary, the entities it is about (PR links, tickets, booking ids). One row
     per ``<channel>:<counterpart>`` — a 1:1 is keyed by the person, a group by
-    the chat. The channel is part of the key so WhatsApp, Telegram, Outlook or
+    the chat. The channel is part of the key so Teams, Outlook or
     anything else can use the same model.
   * When it is resolved and quiet for DISSOLVE_SECONDS it DISSOLVES: the summary
     moves to ``conv_episodes`` and the live row is deleted. Its context is freed,

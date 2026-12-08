@@ -35,7 +35,7 @@ from pydantic_ai.messages import (
 )
 
 from . import agent as agent_mod
-from . import activity, asking, attention, briefing, capabilities, ci_watch, claude_cli, context_build, copilot_cli, daemon, delivery, diagnostics, digest, evolve, followup, frontdesk, health, instructions, jira, learn, llm_meter, logsetup, loop, mcp_loader, memory, msnotify, notify, offers, ops, outlook, policy, refresh, reminders, relevance, resume, quiet, router, quality, scorecard, selector_health, store, tasks, teams_bridge, teams_channel, telegram, tool_index, wake, work_intent, workspace, workspace_tools
+from . import activity, asking, attention, briefing, capabilities, ci_watch, claude_cli, context_build, copilot_cli, daemon, delivery, diagnostics, digest, evolve, followup, frontdesk, health, instructions, jira, learn, llm_meter, logsetup, loop, mcp_loader, memory, msnotify, notify, offers, ops, outlook, policy, refresh, reminders, relevance, resume, quiet, router, quality, scorecard, selector_health, store, tasks, teams_bridge, teams_channel, tool_index, wake, work_intent, workspace, workspace_tools
 
 from .workworld import nightly as workworld_nightly
 
@@ -155,8 +155,6 @@ async def startup() -> None:
     daemon.start("teams_watchdog", teams_bridge.watchdog_loop)
     if msnotify.enabled():
         daemon.start("msnotify", _msnotify_loop)
-    if telegram.enabled():
-        daemon.start("telegram", lambda: telegram.poll_loop(_telegram_turn))
     if teams_channel.enabled():
         daemon.start("teams_channel", lambda: teams_channel.poll_loop(_teams_channel_turn))
     if teams_bridge.enabled():
@@ -548,7 +546,6 @@ def api_status():
         "usage": store.usage_summary(),
         "memories": len(memory.list_memories()),
         "teams_watcher": msnotify.status(),
-        "telegram": telegram.status(),
         "teams_channel": teams_channel.status(),
         "teams_bridge": teams_bridge.status(),
         "ci_watch": ci_watch.status(),
@@ -1927,23 +1924,6 @@ async def run_on_phone(text: str) -> None:
     await _dispatch(conv, text, PushSink(notify.phone_send, conv["id"]), "teams")
 
 
-async def _telegram_turn(text: str) -> str:
-    """Telegram poll loop hands user text here; reply goes back to the bound chat."""
-    conv_id = store.kv_get("telegram_conversation")
-    conv = store.get_conversation(conv_id) if conv_id else None
-    if conv is None:
-        conv = store.create_conversation(model=agent_mod.default_chat_model(), workspace=None)
-        store.update_conversation(conv["id"], title="Telegram")
-        store.kv_set("telegram_conversation", conv["id"])
-    conv["model"] = _channel_model(conv)
-    # Fire through the shared conductor; the reply (and any augment/redirect ack)
-    # is pushed to the Telegram chat by the sink, so we return "" here and let the
-    # poll loop keep reading — that's what lets a follow-up land mid-turn.
-    sink = PushSink(telegram.send, conv["id"])
-    await _dispatch(conv, text, sink, "telegram")
-    return ""
-
-
 async def _teams_channel_turn(text: str) -> str:
     """His message in the Teams channel chat; the reply goes back the same way."""
     conv_id = teams_channel.conversation_id()
@@ -2034,7 +2014,7 @@ class Emitter:
 
 
 class PushSink:
-    """Sink for headless channels (Teams, Telegram). Same interface as Emitter,
+    """Sink for headless channels (the Teams channel). Same interface as Emitter,
     so ONE turn-runner drives every channel — but instead of streaming to a
     socket it buffers the reply and delivers it in a single push per turn via the
     channel's own send function. Notes (the '✚ adding…' / '⏹ stopped…' acks) and
@@ -2684,7 +2664,7 @@ async def redo_loop() -> None:
 
 async def _run_turn_streaming(out, conv: dict, user_text: str, model_name: str,
                               channel: str = "web") -> None:
-    if model_name in TOOLLESS_BRAINS and channel in ("telegram", "teams"):
+    if model_name in TOOLLESS_BRAINS and channel == "teams":
         _queue_redo(conv["id"], user_text, channel)
         store.record_outcome("turn", "toolless", subject=model_name, detail=user_text[:200])
         await out.send({"type": "note", "text": (
@@ -2892,7 +2872,7 @@ async def ws_chat(ws: WebSocket) -> None:
 # One place, shared by every channel, that decides what a message MEANS relative
 # to work already running for that conversation — a fresh turn, a free local
 # status answer, an augment folded into the running work, or a redirect that
-# stops it. Web streams through an Emitter; Teams/Telegram push through a
+# stops it. Web streams through an Emitter; the Teams channel pushes through a
 # PushSink; the routing is identical.
 
 # The turn currently answering each conversation, so a correction can stop it.
@@ -2914,8 +2894,6 @@ def _queue_followup(cid: str, text: str, sink, channel: str) -> None:
 
 
 def _deferred_sink(cid: str, channel: str):
-    if channel == "telegram":
-        return PushSink(telegram.send, cid)
     if channel == "teams":
         return PushSink(notify.phone_send, cid)
 

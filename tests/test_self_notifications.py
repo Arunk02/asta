@@ -50,7 +50,6 @@ def _no_phone(monkeypatch):
         return True
 
     monkeypatch.setattr(notify, "phone_send", _wa)
-    monkeypatch.setattr(notify.telegram, "send", _tg)
     return sent
 
 
@@ -240,7 +239,7 @@ def test_only_a_muted_fault_left_is_not_all_healthy(_no_phone, _no_batching, mon
     ("nonsense", ""),
 ])
 def test_resolve_key_is_loose_about_wording(said, expected):
-    assert health.resolve_key(said, ["claude-key", "disk", "telegram"]) == expected
+    assert health.resolve_key(said, ["claude-key", "disk", "lmstudio"]) == expected
 
 
 def test_an_ambiguous_name_mutes_nothing():

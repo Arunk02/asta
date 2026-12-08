@@ -51,12 +51,12 @@ async def test_a_notification_cannot_be_pushed_from_a_bench_run():
 
 
 def test_the_seal_is_restored_even_when_the_body_raises():
-    from app import telegram
-    real = telegram.send
+    from app import teams_channel
+    real = teams_channel.send
     with pytest.raises(ValueError):
         with sandbox.sealed():
             raise ValueError("the bench itself blew up")
-    assert telegram.send is real, (
+    assert teams_channel.send is real, (
         "a seal that leaks on error leaves Asta unable to notify him about the "
         "very failure that broke the bench")
 

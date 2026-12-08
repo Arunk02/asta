@@ -152,9 +152,9 @@ def split(result: str) -> tuple[str, str]:
 
 
 def phone_conversation() -> str:
-    """Where he answers from: his Teams channel conversation, else Telegram's."""
+    """Where he answers from: his Teams channel conversation."""
     from . import teams_channel
-    return (teams_channel.conversation_id() or store.kv_get("telegram_conversation") or "").strip()
+    return teams_channel.conversation_id()
 
 
 #: A need that starts with what to do.

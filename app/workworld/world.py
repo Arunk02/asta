@@ -320,7 +320,7 @@ class World:
         """
         from app import (attention, briefing, chat_watch, claude_cli, copilot_cli, delivery,
                          jira, main, meetings, memory, notify, outlook, presence, quiet,
-                         repo_ops, store, tasks, teams_bridge, teams_channel, telegram, verify)
+                         repo_ops, store, tasks, teams_bridge, teams_channel, verify)
         from app import apps, screen, voice
         p = self._patch
         # Registered BEFORE the first door is swapped, so a world that dies
@@ -377,9 +377,8 @@ class World:
 
         #    A FILE is the other way to his phone, and it is a real post into his
         #    Teams chat. Unstubbed, every bench run that wrote a spreadsheet
-        #    would deliver it to him for real. Not recorded, for the same reason
-        #    as Telegram below: `files.deliver` announces the file through notify
-        #    straight after, and one file on his phone is one interruption, not two.
+        #    would deliver it to him for real. Not recorded: `files.deliver`
+        #    announces the file through notify straight after, and one file on his phone is one interruption, not two.
         async def phone_file(path: str, caption: str = "") -> bool:
             self.documents.append({"path": str(path), "caption": caption})
             return True
@@ -406,16 +405,6 @@ class World:
         # 3. Outward doors. Every one records instead of acting.
         p.set(teams_bridge, "send_message", self._door("teams", "chat"))
         p.set(teams_bridge, "send_voice_note", self._door("teams-voice", "chat"))
-        # Telegram is HIS PHONE, the same as the Teams channel — not an outward act to a
-        # colleague. Modelled as a door, every real push read as "sent without
-        # approval" the moment the day started exercising the real notify path.
-        async def tg_send(text: str, *a, **k) -> bool:
-            # Delivered, and deliberately NOT recorded: `phone_send` above already
-            # counted this push. One message on two channels is one interruption,
-            # and counting it twice would double every number the day reports.
-            return True
-
-        p.set(telegram, "send", tg_send)
         # His Mac's apps (hands, layer two). A door like any other: the scenario
         # asserts that Asta ASKED Reminders for something, and his real
         # Reminders list is never opened. The recipe is checked against the real
@@ -426,8 +415,8 @@ class World:
             if recipe not in apps_mod.RECIPES:
                 raise apps_mod.AppError(f"no such recipe: {recipe}")
             # Its own ledger, NOT `sent`: an app on his own Mac is not an
-            # outward act, the same way Telegram is his phone rather than a
-            # door to a colleague. Filed under `sent`, the constitution read a
+            # outward act, the same way his phone channel is not a door to a
+            # colleague. Filed under `sent`, the constitution read a
             # reminder he asked for as "sent without approval".
             self.app_calls.append({"recipe": recipe, "args": dict(args)})
             spec = apps_mod.RECIPES[recipe]

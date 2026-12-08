@@ -195,11 +195,6 @@ def _no_machine_side_effects(monkeypatch):
     # Messages in tests are written "now"; the wait for the rest of them has its
     # own tests (test_oct22_wait_till_they_finish).
     monkeypatch.setattr(_chat_watch, "QUIET_SECONDS", 0.0)
-    # Telegram is the same door on another channel. It is dead in tests only by
-    # accident today (the chat id lives in the isolated database), and a test
-    # that stores one would push to his phone for real.
-    monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
-    monkeypatch.delenv("TELEGRAM_CHAT_ID", raising=False)
     # And the app doors (hands, layer two). These write to his REAL Reminders,
     # Calendar, Notes and Mail — the suite gets an interpreter that does not
     # exist, and a test about a recipe patches the runner it needs.

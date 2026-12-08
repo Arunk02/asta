@@ -2,7 +2,7 @@
 
 The brain (any model) converts natural language to a local ISO timestamp and
 calls set_reminder / POST /api/reminders; this module just stores and fires.
-Fires go through notify() → WhatsApp + Telegram + UI bell. Overdue reminders
+Fires go through notify() → Teams + UI bell. Overdue reminders
 (e.g. the laptop was asleep) fire on the next loop tick — never silently lost.
 
 repeat: '' (one-shot) | daily | weekdays | weekly

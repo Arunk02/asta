@@ -1,6 +1,6 @@
 """Self-health check — ping Arun ONLY when something breaks (or recovers).
 
-Many moving parts (Teams channel, Telegram, Teams session, LM Studio, Copilot,
+Many moving parts (Teams channel, Teams session, LM Studio, Copilot,
 disk) fail silently; without this you'd discover a dead channel days later.
 Runs every 6h + on demand. Transition-based: a problem notifies once when it
 appears and once when everything is healthy again — no repeat nagging.
@@ -22,7 +22,7 @@ import sys
 import time
 
 from . import (quiet, attention, copilot_cli, daemon, diagnostics, guardrails, memory,
-               msnotify, store, teams_bridge, telegram)
+               msnotify, store, teams_bridge)
 
 CHECK_SECONDS = 6 * 3600
 MIN_FREE_GB = 5
@@ -163,9 +163,6 @@ async def checks() -> dict[str, str]:
     tc = teams_channel.status()
     if tc["chat"] and tc["hint"] != "ok":
         problems["teams_channel"] = tc["hint"]
-    tg = telegram.status()
-    if tg["enabled"] and not tg["bound"]:
-        problems["telegram"] = "token set but chat not bound — send /start <ASTA_TOKEN> to the bot"
     if teams_bridge.enabled() and teams_bridge.logged_in_once() \
             and store.kv_get("teams_session_ok") == "0":
         problems["teams"] = "session expired — run: python -m app.teams_bridge login"
@@ -410,7 +407,7 @@ def drop_spent_mutes(problems: dict[str, str]) -> list[str]:
 
 def report_text(problems: dict[str, str]) -> str:
     if not problems:
-        return "All systems healthy ✓ (Teams, Telegram, Copilot, LM Studio, disk)"
+        return "All systems healthy ✓ (Teams, Copilot, LM Studio, disk)"
     quiet_keys = muted()
     return "Health check — issues found:\n" + "\n".join(
         f"• {k}: {v}" + (" (muted — say 'unmute " + k + "' to hear about it again)"

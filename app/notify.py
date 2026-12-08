@@ -9,7 +9,7 @@ import os
 import re
 import time
 
-from . import store, telegram
+from . import store
 
 
 HELD_KEY = "held_ambient_notifications"
@@ -185,15 +185,12 @@ async def deliver(text: str, *, force: bool = False, keys: tuple = (),
     from . import budget, delivery
     if not force and quiet_rule() is not None:
         _keep_for_quiet(text, "batch", keys)
-        return {"bell": True, "held": True, "quiet": True, "teams": False, "telegram": False}
+        return {"bell": True, "held": True, "quiet": True, "teams": False}
     tm = await phone_send(text)
-    tg = await telegram.send(text)
-    pushed = tm or tg
+    pushed = tm
     # Recorded after the send, as what happened: "pushed" used to be written
     # before it, so four failed tries of one batch counted as four buzzes.
     store.record_outcome("notify", "pushed" if pushed else "push_failed", detail=text[:120])
-    if tg and not tm:
-        _note_on_phone(text)          # teams_channel.send notes its own
     delivery.note_sent()
     budget.note_push()          # one buzz, one unit — a batch of four costs one
     if not pushed:
@@ -201,7 +198,7 @@ async def deliver(text: str, *, force: bool = False, keys: tuple = (),
                      json.dumps({"at": time.time(), "text": text[:120]}))
         if retry:
             _queue_missed(text)
-    return {"bell": True, "held": False, "teams": tm, "telegram": tg}
+    return {"bell": True, "held": False, "teams": tm}
 
 
 # --- what never reached his phone -------------------------------------------------
@@ -271,9 +268,7 @@ async def resend_missed(now: float | None = None) -> bool:
         messages.append((f"📬 Missed at {_when(i)} — your phone channel was down:\n\n{i['text']}", [i]))
     unsent = []
     for body, carried in messages:
-        tm = await phone_send(body)
-        tg = False if tm else await telegram.send(body)
-        if not (tm or tg):
+        if not await phone_send(body):
             unsent += carried
     store.kv_set(MISSED_KEY, json.dumps(unsent))
     if unsent:
@@ -299,7 +294,7 @@ async def notify(text: str, level: str = "info", urgency: str = "direct",
                  priority: int | None = None, *, source: str = "",
                  key: str = "", considered: bool = False, asked: bool = False,
                  keys: tuple | list = (), asks: bool = False, kind: str = "") -> dict:
-    """Record for the UI bell and push to his phone (Teams, Telegram).
+    """Record for the UI bell and push to his phone (Teams).
 
     urgency="direct"  — someone is actually addressing Arun (1:1 message, @mention,
         mail to him), or he asked for it. Always delivered immediately.
@@ -321,7 +316,7 @@ async def notify(text: str, level: str = "info", urgency: str = "direct",
     if rehearsal.active():
         # A live test's pushes are the test's, not news for his phone.
         return {"bell": True, "held": False, "rehearsal": True,
-                "teams": False, "telegram": False}
+                "teams": False}
     keys = tuple(keys or ()) + ((key,) if key else ())
     # "Don't send hedwig alerts": a rule he made about what reaches his phone.
     # Checked here, the one door every push goes through, for every alert feed
@@ -334,13 +329,13 @@ async def notify(text: str, level: str = "info", urgency: str = "direct",
             store.record_outcome("notify", "muted by his rule", subject=f"R{muted.id}",
                                  detail=text[:160])
             return {"bell": True, "held": False, "muted": muted.id,
-                    "teams": False, "telegram": False}
+                    "teams": False}
     if not asked and already_on_phone(text):
         # A reminder he set may ring the same words again; nothing else may.
         store.record_outcome("attention", "already on his phone — not repeated",
                              detail=text[:160])
         return {"bell": True, "held": False, "duplicate": True,
-                "teams": False, "telegram": False}
+                "teams": False}
 
     # The ledger decides WHETHER, the same way `delivery` below decides WHEN.
     # It used to be consulted by three call sites out of fifty-six, so the
@@ -373,7 +368,7 @@ async def notify(text: str, level: str = "info", urgency: str = "direct",
             # Recorded, and deliberately not pushed. The bell above still has it,
             # so nothing is lost — it simply does not buzz twice for one thing.
             return {"bell": True, "held": False, "suppressed": True,
-                    "teams": False, "telegram": False}
+                    "teams": False}
 
     # His quiet time — a rule he made ("weekends off, summarise on Monday"). It
     # outranks everything below it, breakage included: he is off. What arrives
@@ -387,11 +382,11 @@ async def notify(text: str, level: str = "info", urgency: str = "direct",
         from . import digest
         digest.add(text, source=level, why="nothing needed from you", keys=keys)
         store.record_outcome("notify", "fyi to digest", subject=level, detail=text[:120])
-        return {"bell": True, "held": True, "digested": True, "teams": False, "telegram": False}
+        return {"bell": True, "held": True, "digested": True, "teams": False}
     if quiet_rule() is not None:
         if not asked and not (level in HIS_WORK and talking_to_asta()):
             _keep_for_quiet(text, level, keys)
-            return {"bell": True, "held": True, "quiet": True, "teams": False, "telegram": False}
+            return {"bell": True, "held": True, "quiet": True, "teams": False}
         # Straight out, past the batch: nothing else is going to his phone today
         # for it to ride along with, and the door itself would hold it.
         return await deliver(text, force=True, keys=keys)
@@ -401,7 +396,7 @@ async def notify(text: str, level: str = "info", urgency: str = "direct",
     with contextlib.suppress(Exception):
         from . import voice_mode
         if await voice_mode.update(text, level, urgency):
-            return {"bell": True, "spoken": True, "teams": False, "telegram": False}
+            return {"bell": True, "spoken": True, "teams": False}
 
     from . import budget, delivery
     # The day's budget of interruptions. Breakage and things he is blocked on are
@@ -411,13 +406,13 @@ async def notify(text: str, level: str = "info", urgency: str = "direct",
         from . import digest
         digest.add(text, source=level, why="past today's budget of interruptions", keys=keys)
         return {"bell": True, "held": True, "digested": True,
-                "teams": False, "telegram": False}
+                "teams": False}
     # Night first, because it outranks every other reason to speak. Held items
     # wait for morning rather than for him to walk away — at 2am he has already
     # walked away, and a departure-released hold would fire instantly.
     if delivery.hold_for_quiet(urgency, priority):
         _hold(text, keys)
-        return {"bell": True, "held": True, "teams": False, "telegram": False}
+        return {"bell": True, "held": True, "teams": False}
     # A direct Teams message while he is at the laptop: he may be answering it
     # in Teams right now, and a phone push a minute later is the same news
     # twice. It waits a moment, and goes only if he has not answered.
@@ -425,7 +420,7 @@ async def notify(text: str, level: str = "info", urgency: str = "direct",
         from . import presence
         if await presence.at_laptop():
             _hold_for_reply(text, keys)
-            return {"bell": True, "held": True, "grace": True, "teams": False, "telegram": False}
+            return {"bell": True, "held": True, "grace": True, "teams": False}
     if urgency == "ambient":
         from . import presence
         if await presence.at_laptop():
@@ -442,7 +437,7 @@ async def notify(text: str, level: str = "info", urgency: str = "direct",
                 # shape of lie this module was written to end.
                 return {"bell": True, **await flush_held(reason="waited long enough")}
             store.kv_set(HELD_KEY, json.dumps(held))
-            return {"bell": True, "held": True, "teams": False, "telegram": False}
+            return {"bell": True, "held": True, "teams": False}
     # Something went out moments ago and this is not breakage: let it ride along
     # with the next flush. One buzz carrying four items beats four buzzes.
     # Never for something that ASKS him (a draft to send, a plan to approve, an
@@ -452,7 +447,7 @@ async def notify(text: str, level: str = "info", urgency: str = "direct",
     if not asks and delivery.should_batch(priority):
         delivery.buffer(text)
         return {"bell": True, "held": True, "batched": True,
-                "teams": False, "telegram": False}
+                "teams": False}
     return await deliver(text)
 
 
@@ -464,8 +459,6 @@ async def live_push_channels() -> list[str]:
     from . import teams_channel
     if teams_channel.enabled():
         out.append("Teams")
-    if telegram.enabled() and telegram.chat_id():
-        out.append("Telegram")
     return out
 
 
@@ -487,7 +480,7 @@ async def flush_held(reason: str = "while you were at the laptop") -> dict:
     # releasing on departure would fire the moment he goes to bed, which is the
     # exact opposite of what holding it was for.
     if not held or delivery.quiet_now():
-        return {"held": bool(held), "teams": False, "telegram": False}
+        return {"held": bool(held), "teams": False}
     store.kv_set(HELD_KEY, "[]")
     # Anything he has answered while it waited is his already — dropped, not
     # pushed after the fact. Only the Teams grace and quiet holds did this.
@@ -498,7 +491,7 @@ async def flush_held(reason: str = "while you were at the laptop") -> dict:
                                  detail=(it.get("text") or "")[:160])
     held = _fresh(still, lambda it: it.get("text") or "")
     if not held:
-        return {"held": False, "teams": False, "telegram": False, "answered": True}
+        return {"held": False, "teams": False, "answered": True}
     texts = [it["text"] for it in held]
     head = f"🔕 Held ({len(texts)}) — {reason}:\n\n"
     body = "\n\n".join(texts[-10:])
@@ -508,11 +501,11 @@ async def flush_held(reason: str = "while you were at the laptop") -> dict:
     # flush used to send straight to his phone, past both.
     out = await deliver(head + body, retry=False)   # kept in HELD_KEY on failure instead
     if out.get("quiet"):
-        return {"held": True, "teams": False, "telegram": False}
-    if not (out["teams"] or out["telegram"]):
+        return {"held": True, "teams": False}
+    if not out["teams"]:
         store.kv_set(HELD_KEY, json.dumps(held[-HELD_MAX:]))   # nothing landed — keep it
-        return {"held": True, "teams": False, "telegram": False}
-    return {"held": False, "teams": out["teams"], "telegram": out["telegram"]}
+        return {"held": True, "teams": False}
+    return {"held": False, "teams": out["teams"]}
 
 
 async def held_watch_loop() -> None:

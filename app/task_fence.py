@@ -28,11 +28,10 @@ MODE: contextvars.ContextVar[str] = contextvars.ContextVar("asta_task_writes", d
 
 SHIMS = Path(__file__).resolve().parent / "shims"
 
-#: Credentials only Asta's own server modules use (jira.py, grafana.py,
-#: telegram.py). A worker reaches those tools through Asta's API with its task
+#: Credentials only Asta's own server modules use (jira.py, grafana.py). A worker reaches those tools through Asta's API with its task
 #: credential, so it never needs the secrets themselves. Model keys and the
 #: GitHub token stay: the CLI brains and the dev MCP servers may need them.
-SERVER_ONLY_SECRETS = ("JIRA_API_TOKEN", "TELEGRAM_BOT_TOKEN", "ASTA_GRAFANA_TOKEN",
+SERVER_ONLY_SECRETS = ("JIRA_API_TOKEN", "ASTA_GRAFANA_TOKEN",
                        "ASTA_GRAFANA_TOKEN_URL", "ARM_CLIENT_SECRET")
 
 #: In ANY task: decisions that are his.

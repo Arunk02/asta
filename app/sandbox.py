@@ -52,7 +52,6 @@ BLOCKED: dict[str, tuple[str, ...]] = {
     "jira": ("add_comment", "transition_issue"),
     "notify": ("notify", "deliver", "phone_send", "phone_file"),
     "teams_channel": ("send", "send_file"),
-    "telegram": ("send",),
     "ops": ("_teams_send", "_calendar_send"),
     "agent": ("teams_send_message", "prepare_to_send"),
 }

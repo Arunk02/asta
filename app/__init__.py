@@ -15,3 +15,9 @@ from dotenv import load_dotenv
 
 # Real environment wins; .env only fills gaps.
 load_dotenv(Path(__file__).resolve().parent.parent / ".env", override=False)
+
+# Secrets live in the macOS Keychain; a name still empty is filled from there
+# (app/keychain.py).
+from . import keychain as _keychain  # noqa: E402
+
+_keychain.fill_env()

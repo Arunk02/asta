@@ -54,7 +54,6 @@ def _no_channels(monkeypatch):
         return True
 
     monkeypatch.setattr(notify, "phone_send", _wa)
-    monkeypatch.setattr(notify.telegram, "send", _tg)
     return sent
 
 

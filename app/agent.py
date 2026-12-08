@@ -100,8 +100,6 @@ CHANNEL_NOTES = {
              "aloud. Shorter than you would write it — he cannot skim speech.",
     "teams": "Channel: Teams, read between meetings. Two or three sentences unless he asks for "
              "more.",
-    "telegram": "Channel: Telegram, read on a phone. Answer in ~120 words, headline first; say "
-                "the detail is in the web UI rather than pasting it.",
 }
 
 
@@ -1880,8 +1878,8 @@ def token_audit(hours: float = 24) -> str:
 async def set_reminder(text: str, due_iso: str, repeat: str = "") -> str:
     """Set a reminder. due_iso: LOCAL time ISO format e.g. '2026-07-19T15:00'.
     repeat: '' (once) | daily | weekdays | weekly. It fires to whichever phone
-    channel is connected, and always to the in-app bell. Do NOT promise Teams
-    or Telegram yourself — this reply states which channels are actually live."""
+    channel is connected, and always to the in-app bell. Do NOT promise delivery
+    yourself — this reply states which channels are actually live."""
     from . import reminders, notify
     try:
         r = reminders.create(text, due_iso, repeat)
@@ -1971,7 +1969,7 @@ async def standup_draft() -> str:
 
 
 async def health_check() -> str:
-    """Probe all channels/integrations (Teams channel, Telegram, Teams session, Copilot,
+    """Probe all channels/integrations (Teams channel, Teams session, Copilot,
     LM Studio, disk) and report what's broken."""
     from . import health
     problems = await health.run_check(notify_transitions=False)
@@ -3063,7 +3061,7 @@ def _same_ask_task(workspace: str) -> dict | None:
 
 def delegate_task(title: str, prompt: str, kind: str = "analysis",
                   workspace: str = "", teams_chat: str = "") -> str:
-    """Spawn a background worker so the chat stays free; Arun gets a Teams/Telegram
+    """Spawn a background worker so the chat stays free; Arun gets a Teams
     notification with the result. The prompt must be SELF-CONTAINED (the worker has no
     chat context). kind: analysis (read-only, parallel) | code (edits code — set
     the workspace) | teams_draft (drafts a Teams reply — set teams_chat; the

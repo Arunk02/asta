@@ -8,8 +8,8 @@ repos did you mean?".
 This is the cheap path: the caller asks one question, Arun gets it on his phone,
 and the caller resumes with his answer in place. Nothing restarts.
 
-Answers arrive from whichever channel he replies on — the web UI, WhatsApp,
-Telegram — and the first one wins. Questions are persisted so the UI can show
+Answers arrive from whichever channel he replies on — the web UI or the
+Teams channel — and the first one wins. Questions are persisted so the UI can show
 them, and expired at startup: a waiter that died with the process can never be
 answered, and a stale question would otherwise swallow his next message.
 """

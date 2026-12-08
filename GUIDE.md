@@ -9,7 +9,7 @@ full one.) Last updated 2026-07-19.*
 ## 1. What is Asta
 
 Asta is a personal engineering assistant that runs entirely on this laptop
-(`~/help/asta`). It chats over web/Teams/Telegram, answers codebase questions
+(`~/help/asta`). It chats over web/Teams, answers codebase questions
 through the project context **booking-workspace**, reads Jira and Grafana/Temporal via MCP,
 implements approved code changes headlessly, runs parallel background workers,
 fires reminders/briefings to your phone, watches your CI pipelines, and remembers
@@ -26,11 +26,11 @@ what it learns day by day.
 ### Architecture
 
 ```
-   Phone (Teams chat / Telegram / PWA via Tailscale)    Browser (localhost:8321)
+   Phone (Teams chat / PWA via Tailscale)               Browser (localhost:8321)
         │                                                    │
         ▼                                                    ▼
   Teams channel (app/teams_channel.py) ──────►  FastAPI server (app/main.py, :8321)
-  Telegram long-poll (app/telegram.py) ──────►      │  WS streaming chat + REST + UI
+                                                    │  WS streaming chat + REST + UI
                                                     ▼
                        ┌────────────── brains ──────────────┐
                        │ Copilot CLI (default, office-paid) │
@@ -45,7 +45,7 @@ what it learns day by day.
       │ missions · tasks (parallel workers) · reminders · brief/standup  │
       │ health check · CI watcher · Jira watcher · Teams watcher         │
       │ Teams web bridge (Playwright) · project context drift refresh · digests │
-      └── all notify via app/notify.py → Teams + Telegram + UI bell ─────┘
+      └── all notify via app/notify.py → Teams + UI bell ────────────────┘
 ```
 
 ---
@@ -67,14 +67,13 @@ what it learns day by day.
 | CI watcher | `app/ci_watch.py` | GitHub Actions across booking repos via `gh` CLI (keychain auth); 🔴 fail / 🟢 recovery; silent first-poll baseline |
 | Jira | `app/jira.py` | **Primary** Jira path (REST): read + comment + status transition tools, `/api/jira/*` endpoints for the Copilot brain, 5-min change watcher on `JIRA_WATCH_JQL`. Atlassian MCP = optional fallback (Confluence, issue creation) |
 | Teams channel | `app/teams_channel.py` | His Teams chat in, Workflows webhook out (phone push) |
-| Telegram | `app/telegram.py` | Official Bot API; binds via `/start <ASTA_TOKEN>`; chat + notifications |
 | Teams web bridge | `app/teams_bridge.py` | Playwright + your stored Teams web session: read chats, send (approved only); session-expiry watcher; **no meeting joins by design** |
 | Teams activity | `app/teams_bridge.py` (`read_activity`) | Reads the Teams **activity feed** directly (mentions, replies, missed calls) — works with muted chats / notifications off; 30-min safety-net poll + live on every "any mentions?" ask |
 | Presence | `app/presence.py` | HIDIdleTime → is Arun at the laptop? Gates ambient notifications (direct ones ignore it) |
 | Outlook mail + calendar | `app/outlook.py` | Same Playwright session as Teams (no Azure AD needed): inbox triage (unread from real people), today's meetings; read-only, 15-min poll |
 | macOS banner watcher | `app/msnotify.py` | *Superseded* — needs Full Disk Access; off by default (`TEAMS_WATCHER=0`) |
 | Voice | `app/voice.py`, `~/help/voicebox` | Local Voicebox on :17493 (own venv/process, localhost-only, never sees `.env`): Kokoro neural TTS + Whisper, optional cloned voice. Plain HTTP, **not** MCP — speaking is plumbing, not a model decision, so it costs zero tokens. Browser speech is the automatic fallback |
-| Notifications | `app/notify.py` | Fan-out: Teams channel + Telegram + UI bell (each fails independently, never crashes) |
+| Notifications | `app/notify.py` | Fan-out: Teams channel + UI bell (each fails independently, never crashes) |
 | Context refresh | `app/refresh.py` | project context drift check (10-min git fingerprint + weekly baseline), graph regen |
 | MCP loader | `app/mcp_loader.py`, `mcp.json` | temporal, grafana (40 tools, deferred), context7, atlassian (OAuth), github (needs PAT) |
 | Skills | `app/skills.py` | On-demand playbooks (e.g. grafana-analyser) — loaded only when needed, saves tokens |
@@ -87,7 +86,7 @@ what it learns day by day.
 
 ## 3. What you can ask it (capability catalog)
 
-**From any channel — web UI, Teams, Telegram:**
+**From any channel — web UI or Teams:**
 
 | Say | What happens |
 |---|---|
@@ -149,10 +148,7 @@ Open http://localhost:8321 → log in with `ASTA_TOKEN` from `.env`.
 1. **Teams channel**: in Teams, Workflows → "Post to a chat when a webhook request is received";
    the URL into `ASTA_TEAMS_WEBHOOK_URL`, the chat's name into `ASTA_TEAMS_CHANNEL_CHAT`
    (see the `app/teams_channel.py` header).
-2. **Telegram** (recommended, zero ban risk): @BotFather → `/newbot` → token into
-   `TELEGRAM_BOT_TOKEN` in `.env` → restart → open your bot, send
-   `/start <ASTA_TOKEN>`. Strangers are ignored.
-3. **Teams bridge**: `.venv/bin/python -m app.teams_bridge login` → complete your organisation
+2. **Teams bridge**: `.venv/bin/python -m app.teams_bridge login` → complete your organisation
    SSO in the window. Session lives in `data/teams_profile/`; you're notified when
    it expires (every few weeks).
 4. **CI watcher**: `gh` CLI must be authed — **already is** (keychain). If ever not:
@@ -191,7 +187,6 @@ Phone access: Tailscale on Mac + phone → set `ASTA_HOST=<tailscale-ip>` → op
 | `ASTA_EXECUTOR` | mission executor: copilot (default) / claude |
 | `ASTA_TEST_MODEL` | =1 adds a no-LLM test model |
 | `JIRA_BASE_URL` / `JIRA_EMAIL` / `JIRA_API_TOKEN` / `JIRA_WATCH_JQL` | Jira REST + watcher |
-| `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | Telegram (chat id normally auto-bound) |
 | `TEAMS_BRIDGE` | =1 Playwright Teams read/send |
 | `TEAMS_WATCHER` / `TEAMS_WATCH_KEYWORDS` | banner mention watcher |
 | `BRIEF_TIME` / `STANDUP_TIME` | HH:MM weekdays; empty disables |
@@ -233,7 +228,6 @@ dev: Ctrl-C + rerun uvicorn. DB peek: `sqlite3 data/asta.db '.tables'`.
 | Symptom | Likely cause → fix |
 |---|---|
 | Teams channel silent | `/api/status` → `teams_channel.hint`; Teams session logged in? |
-| Telegram silent | status hint in ⚙ Settings: token missing → `.env`; not bound → `/start <token>`; loop crashes are logged server-side |
 | Teams read/send fails "session expired" | `.venv/bin/python -m app.teams_bridge login` (expected every few weeks) |
 | Teams "search box / message box not found" | Teams web DOM changed → update selector fallbacks in `_find_chat` / `send_message` (`app/teams_bridge.py`); probe with `python -m app.teams_bridge check` |
 | Mention watcher silent | needs Full Disk Access + Mac awake; check `teams_watcher` in `/api/status` |

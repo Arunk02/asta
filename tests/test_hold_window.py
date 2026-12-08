@@ -40,7 +40,6 @@ def pushed(monkeypatch):
         return True
 
     monkeypatch.setattr(notify, "phone_send", wa)
-    monkeypatch.setattr(notify.telegram, "send", tg)
     return out
 
 

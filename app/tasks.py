@@ -2,7 +2,7 @@
 
 Asta (any brain: Copilot CLI, Claude, …) can delegate slow work here so the chat
 stays responsive: each task runs as its own headless `copilot -p` process with its
-own context, and Arun gets a WhatsApp/Telegram/UI notification when it finishes.
+own context, and Arun gets a Teams/UI notification when it finishes.
 
 Kinds:
   analysis    read-only investigation/summarization — tasks run in PARALLEL

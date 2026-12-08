@@ -333,7 +333,6 @@ def pushes(monkeypatch):
 
     from app import notify as notify_mod, presence, delivery
     monkeypatch.setattr(notify_mod, "phone_send", wa)
-    monkeypatch.setattr(notify_mod.telegram, "send", tg)
     monkeypatch.setattr(delivery, "hold_for_quiet", lambda u, p: False)
     monkeypatch.setattr(delivery, "should_batch", lambda p: False)
 

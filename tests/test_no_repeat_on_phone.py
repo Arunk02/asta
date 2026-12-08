@@ -29,7 +29,6 @@ def phone(monkeypatch):
     async def tg(text):
         return False
     monkeypatch.setattr(notify, "phone_send", wa)
-    monkeypatch.setattr(notify.telegram, "send", tg)
     monkeypatch.setattr(notify, "SAID_WINDOW", 1800)
     return sent
 

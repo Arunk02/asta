@@ -169,5 +169,5 @@ def test_the_web_ui_keeps_its_own_chats_untouched():
     """The UI already has one context per chat; only phone channels, which are one
     endless thread, need a sitting boundary."""
     from app import episodes
-    assert all(episodes.applies_to(channel) for channel in ("teams", "telegram", "voice"))
+    assert all(episodes.applies_to(channel) for channel in ("teams", "voice"))
     assert not episodes.applies_to("web")

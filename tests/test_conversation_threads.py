@@ -46,7 +46,7 @@ def test_one_thread_per_person_per_channel():
     a = threads.open("teams", "Navya R", chat="Navya R", now=100.0)
     b = threads.open("teams", "Navya R", chat="Navya R", now=200.0)
     assert a["id"] == b["id"] == "teams:Navya R"
-    assert threads.open("telegram", "Navya R", now=200.0)["id"] != a["id"]
+    assert threads.open("outlook", "Navya R", now=200.0)["id"] != a["id"]
 
 
 def test_a_closed_thread_reopens_when_they_write_again_before_it_dissolves():

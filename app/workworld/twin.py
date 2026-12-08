@@ -131,7 +131,7 @@ def restyle(text: str, seed: int) -> str:
     habits = dict(p["habits"])
     habits.update(STYLES[seed % len(STYLES)])
     subs = p["subs"]
-    # A short message is a COMMAND — "stop 1", "new chat", "ignore telegram",
+    # A short message is a COMMAND — "stop 1", "new chat", "ignore lmstudio",
     # "yes" — and he types those exactly. Fillers and typos belong to the long
     # instructions, which is where his style actually shows. Without this split
     # the twin was testing whether Asta can read "ignore teleegram", which is

@@ -150,7 +150,7 @@ def _no_delivery(monkeypatch):
 
     async def deliver(text, force=False, keys=()):
         sent.append(text)
-        return {"bell": True, "teams": True, "telegram": False}
+        return {"bell": True, "teams": True}
     monkeypatch.setattr(notify, "deliver", deliver)
     return sent
 

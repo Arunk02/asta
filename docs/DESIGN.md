@@ -306,7 +306,7 @@ sits there all evening; act on everything it notices, and it burns tokens on thi
 you already knew about. The middle is an **offer** — report the thing with enough
 context to decide, name what it would do next, and wait. A bare "yes" from *any*
 channel runs it. Offers are persisted and expiring (`ASTA_OFFER_TTL`, 6h): the
-question went to your phone and you may answer twenty minutes later from Telegram
+question went to your phone and you may answer twenty minutes later from your phone
 after a restart, but a "yes" tomorrow must not kick off work you've forgotten
 proposing. One is **asked** at a time, because two plus a bare "yes" is ambiguous — later
 ones queue behind it rather than replacing it. That distinction matters: offers
@@ -659,7 +659,7 @@ fix**, so the bench fails for the right reason first.
 hard way: the bench once wrote files into the real `~/Asta files` and delivered
 documents to a real phone, and five tests pushed a real WhatsApp message on every
 run of the suite. `tests/conftest.py` points the database, the Teams channel,
-Telegram, the audio switcher, the voice server and the AppleScript interpreters at
+the audio switcher, the voice server and the AppleScript interpreters at
 nothing, for every test.
 
 ## When Asta changes itself
@@ -1006,12 +1006,6 @@ still pushes, because a repeat beats a miss.
    Screen** — the PWA manifest makes it install like an app.
 
 The token cookie lasts 90 days; everything is behind `ASTA_TOKEN`.
-
-### Telegram (official API — the recommended channel)
-
-Zero ban risk, works anywhere. Message **@BotFather** → `/newbot`, put the token in
-`.env` as `TELEGRAM_BOT_TOKEN`, restart, then send `/start <ASTA_TOKEN>` to your bot
-(binds it to your chat; strangers are ignored).
 
 ### Teams channel
 

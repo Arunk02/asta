@@ -48,7 +48,7 @@ class _Chat:
         return True
 
 
-def test_the_telegram_sink_also_closes():
+def test_the_push_sink_also_closes():
     chat = _Chat()
     sink = main_mod.PushSink(chat.send, "c1")
 
@@ -225,13 +225,13 @@ def test_every_brain_in_the_registry_is_switchable_by_name():
 
 
 def test_switching_is_wired_once_for_every_channel():
-    """Teams, Telegram and the web all reach _dispatch, so the phrasing fix
+    """Teams and the web both reach _dispatch, so the phrasing fix
     lands on all three at once. Pinned because the alternative — a per-channel
     copy — is exactly how the two-brains-disagreeing bugs start."""
     import inspect
     src = inspect.getsource(main_mod._dispatch)
     assert "_model_request" in src
-    for fn in (main_mod._teams_channel_turn, main_mod._telegram_turn):
+    for fn in (main_mod._teams_channel_turn,):
         assert "_dispatch" in inspect.getsource(fn), (
             f"{fn.__name__} does not route through the shared dispatcher")
 

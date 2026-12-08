@@ -48,7 +48,6 @@ def test_past_the_budget_it_goes_to_the_digest(monkeypatch):
         return True
 
     monkeypatch.setattr(notify, "phone_send", wa)
-    monkeypatch.setattr(notify.telegram, "send", tg)
     # Asta's own announcements are what the budget is for. His OWN work — a
     # task's plan, its DONE, CI on his PR — is never budgeted (30 Sep).
     asyncio.run(notify.notify("first thing", "jira", priority=attention.P_TODAY))

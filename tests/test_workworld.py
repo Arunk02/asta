@@ -74,7 +74,7 @@ def test_the_twin_never_changes_what_he_asked_for():
 
 
 def test_short_commands_are_typed_exactly():
-    for text in ("ignore telegram", "use copilot", "new chat", "stop 1"):
+    for text in ("ignore lmstudio", "use copilot", "new chat", "stop 1"):
         for seed in range(1, 4):
             assert twin.restyle(text, seed).strip().rstrip(".?").rstrip() \
                 .replace(" ..", "") == text

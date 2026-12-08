@@ -1338,7 +1338,7 @@ endgame; revisit then.
 
 ## Security notes
 
-- Credentials live in the macOS Keychain (service `asta`, `app/keychain.py`);
+- Credentials live in the macOS Keychain (service `asta`, `app/keychain/`);
   `.env` keeps their names empty and is filled from the Keychain at start.
   `python -m app.keychain set NAME` / `migrate` / `list`. `.env`, `data/`,
   `memory/`, workspace config and the Teams session directory are gitignored.

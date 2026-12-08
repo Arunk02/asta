@@ -15,10 +15,9 @@ import json
 import sys
 from pathlib import Path
 
-from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parent.parent
-load_dotenv(ROOT / ".env")
+# .env is loaded once, by the package (app/__init__.load_env).
 
 from . import mcp_loader  # noqa: E402
 

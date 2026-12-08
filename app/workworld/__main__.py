@@ -3,13 +3,9 @@
 from __future__ import annotations
 
 import sys
-from pathlib import Path
 
-from dotenv import load_dotenv
-
-load_dotenv(Path(__file__).resolve().parent.parent.parent / ".env")
-
-from .runner import main  # noqa: E402
+# .env is already loaded by the package (app/__init__.load_env).
+from .runner import main
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))

@@ -92,6 +92,7 @@ def bench():
         for name in (conftest._MACHINE_PINNED_ENV + conftest._TIME_DEPENDENT_ENV
                      + conftest._FIXTURE_SHAPING_ENV):
             mp.delenv(name, raising=False)
+        conftest.block_live_brains(mp)
         results = asyncio.run(runner.run_all())
     return {r.scenario.id: r for r in results}
 

@@ -287,3 +287,30 @@ def test_spotify_previous_goes_to_the_song_before_not_the_start_of_this_one(mac)
 def test_any_reply_means_the_app_is_awake(code, out, awake):
     from app import app_tasks
     assert app_tasks.answered(code, out) is awake
+
+
+def test_important_mail_in_the_new_outlook_is_named_not_scripted(monkeypatch):
+    from app import apps
+    now = time.time()
+    with store._connect() as conn:
+        conn.execute("INSERT INTO attention(key, source, who, what, priority, state, "
+                     "first_seen, last_seen) VALUES (?,?,?,?,?,?,?,?)",
+                     ("k1", "outlook", "Alex Example", "Prod incident on example-service", 0, "new", now, now))
+
+    async def yes():
+        return True
+
+    async def opened(name, asked=True):
+        return {"said": "Microsoft Outlook is open."}
+
+    async def never(*a, **k):
+        raise AssertionError("no script for the new Outlook")
+    monkeypatch.setattr(apps, "enabled", lambda: True)
+    monkeypatch.setattr(app_tasks, "resolve", lambda n: (Path("/Applications/Microsoft Outlook.app"), ""))
+    monkeypatch.setattr(app_tasks, "new_outlook", yes)
+    monkeypatch.setattr(apps, "open_app", opened)
+    monkeypatch.setattr(app_tasks, "_ask_model", never)
+    out = asyncio.run(app_tasks.do("outlook", "open the important mail for me"))
+    assert out.startswith("🖥 Microsoft Outlook is open. The important mail right now")
+    assert "- Prod incident on example-service (from Alex Example)" in out
+    assert "doesn't let me open a message myself" in out

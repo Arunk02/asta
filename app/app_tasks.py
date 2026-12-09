@@ -170,6 +170,36 @@ def ranked_mail(limit: int = 5) -> str:
     return "\n".join(f"- {r['what']} (from {r['who']})" for r in rows if r["what"])
 
 
+async def new_outlook() -> bool:
+    """The new Outlook for Mac — whose scripting sees no mail at all (9 Dec: the
+    inbox read as 0 messages, so "open the important mail" could never be
+    checked). Its own seam."""
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            "defaults", "read", "com.microsoft.Outlook", "IsRunningNewOutlook",
+            stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL)
+        out, _ = await asyncio.wait_for(proc.communicate(), 10)
+    except Exception:                                          # noqa: BLE001
+        return False
+    return (out or b"").strip() == b"1"
+
+
+async def important_mail_in_new_outlook() -> str:
+    """Outlook opened, and the mail Asta ranks important named — the one honest
+    answer when no script can open a message."""
+    from . import apps
+    try:
+        opened = (await apps.open_app("Microsoft Outlook"))["said"]
+    except apps.AppError as exc:
+        opened = f"Outlook didn't open — {exc}."
+    ranked = ranked_mail()
+    if not ranked:
+        return f"🖥 {opened} Nothing in your mail is ranked important right now."
+    return (f"🖥 {opened} The important mail right now, by my ranking:\n{ranked}\n"
+            "(The new Outlook doesn't let me open a message myself — search its subject there.)")
+
+
 _IDEA_OPEN_FIRST = re.compile(
     r"^\W*(?:can you\s+|could you\s+|please\s+)?open\s+(?:the\s+)?(?:(?P<kind>project|repo|file)\s+)?"
     r"(?P<name>[\w./:-]+(?:\s+(?:line|at)\s+\d+)?)\s+(?:in|on|with)\s+(?:intellij|idea)\b"
@@ -329,6 +359,8 @@ async def do(app_name: str, goal: str, *, context: str = "", confirmed: bool = F
     app = path.stem
     if app.lower().startswith("intellij"):
         return await in_intellij(goal, context=context)
+    if app == "Microsoft Outlook" and _IMPORTANT.search(goal) and await new_outlook():
+        return await important_mail_in_new_outlook()
     if app == "Microsoft Outlook" and _IMPORTANT.search(goal):
         ranked = ranked_mail()
         context = (context + "\n" if context else "") + (

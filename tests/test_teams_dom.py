@@ -171,3 +171,38 @@ async def test_the_scroll_script_reports_when_there_is_nothing_to_scroll(browser
     """So read_history stops instead of spinning against an unmoving pane."""
     await browser.set_content("<html><body><div>short</div></body></html>")
     assert await browser.evaluate(teams_bridge._SCROLL_JS) is False
+
+
+# --- the attach menu (9 Dec) ------------------------------------------------------
+
+_ATTACH_MENU = """
+<div role="menu">
+  <div role="menuitem">upload-notes.xlsx</div>
+  <div role="menuitem">Example tracker.xlsx</div>
+  <div role="menuitem">Browse Teams and channels</div>
+  <div role="menuitem" id="up">Upload from device</div>
+</div>
+<button data-tid="newMessageCommands-more-options" aria-label="More options">+</button>
+"""
+
+
+async def test_the_upload_option_is_found_whatever_teams_calls_it(browser):
+    """The attach menu lists recent files first; the upload item's wording
+    changed and nothing matched, so the chooser never opened. A recent file
+    with 'upload' in its name must never be the one clicked."""
+    await browser.set_content(_ATTACH_MENU)
+    hit = None
+    for sel in teams_bridge._UPLOAD_FROM_DEVICE:
+        el = await browser.query_selector(sel)
+        if el:
+            hit = el
+            break
+    assert hit is not None
+    assert await hit.get_attribute("id") == "up"
+
+
+async def test_a_failed_attach_reports_the_menu_first(browser):
+    await browser.set_content(_ATTACH_MENU)
+    seen = await browser.evaluate(teams_bridge._ATTACH_SEEN_JS)
+    assert seen.startswith("menu: ")
+    assert "Upload from device" in seen and "More options" in seen

@@ -129,6 +129,54 @@ Rules:
 Reply with ONLY this JSON:
 {{"script":"...","check":"...","changes":"one line: what this changes","destructive":false,"question":""}}"""
 
+#: What a script writer cannot learn from an app's dictionary, per app (lower-case
+#: app name). Added to the brief for that app only.
+_APP_HINTS = {
+    "spotify": """Spotify notes:
+- Spotify's scripting cannot search. When he describes music without a link
+  ("tamil songs", "some jazz", "latest songs"), choose a well-known PUBLIC
+  Spotify playlist, album or artist that fits — Spotify's own editorial
+  playlists (ids starting 37i9dQZF1D) are best — and play it with
+  play track "spotify:playlist:<22-character id>". Never ask him for a link:
+  every link is checked before it plays, and one that does not exist comes back
+  to you to replace.
+- "check" must wait for playback: `delay 2`, then return "playing: " & name of
+  current track & " — " & artist of current track when player state is playing,
+  else "not playing".""",
+}
+
+#: A Spotify link inside a script: spotify:<kind>:<22-character id>.
+_SPOTIFY_LINK = re.compile(r"spotify:(playlist|album|track|artist|show|episode):([A-Za-z0-9]{22})")
+
+
+async def _spotify_title(kind: str, ident: str) -> str:
+    """The item's title from Spotify's public oEmbed page; '' when it does not
+    exist. Its own seam, so tests never reach Spotify."""
+    import httpx
+    url = f"https://open.spotify.com/{kind}/{ident}"
+    try:
+        async with httpx.AsyncClient(timeout=10) as c:
+            r = await c.get("https://open.spotify.com/oembed", params={"url": url})
+        return ((r.json() or {}).get("title") or "") if r.status_code == 200 else ""
+    except Exception:                                          # noqa: BLE001
+        return ""
+
+
+async def bad_link(app: str, script: str) -> str:
+    """'' when every link the script plays is real; otherwise which one is not.
+    9 Dec: "play tamil songs" came back as a question asking him for a link —
+    the writer knew Spotify cannot search and would not risk a made-up id. Now
+    it picks one and Asta checks it, so a guess never plays something that is
+    not there."""
+    if app.lower() != "spotify":
+        return ""
+    for kind, ident in _SPOTIFY_LINK.findall(script or ""):
+        if not await _spotify_title(kind, ident):
+            return (f"spotify:{kind}:{ident} does not exist on Spotify — choose a different, "
+                    f"real one")
+    return ""
+
+
 _REPAIR = """That script failed with:
 {error}
 
@@ -208,6 +256,8 @@ async def do(app_name: str, goal: str, *, context: str = "", confirmed: bool = F
     brief = _BRIEF.format(app=app, goal=goal.strip(),
                           context=f"Context: {context.strip()}\n" if context.strip() else "",
                           dictionary=words)
+    if _APP_HINTS.get(app.lower()):
+        brief += "\n\n" + _APP_HINTS[app.lower()]
     try:
         plan = await _ask_model(brief)
     except Exception as exc:                                   # noqa: BLE001
@@ -220,6 +270,17 @@ async def do(app_name: str, goal: str, *, context: str = "", confirmed: bool = F
         if why:
             _record(app, goal, plan, "refused", why)
             return f"Not done — the script I got for {app} was unsafe: {why}."
+        wrong = await bad_link(app, script)
+        if wrong:
+            if attempt == 2:
+                _record(app, goal, plan, "failed", wrong)
+                return f"Not done — I couldn't find a real {app} link for that: {wrong}."
+            try:
+                plan = await _ask_model(brief + "\n\n" + _REPAIR.format(error=wrong))
+            except Exception as exc:                           # noqa: BLE001
+                _record(app, goal, plan, "failed", wrong)
+                return f"Not done — {wrong}, and finding another failed: {exc}"
+            continue
         if destructive(plan) and not confirmed:
             _record(app, goal, plan, "needs yes", plan.get("changes", ""))
             return (f"{note}This would {plan.get('changes') or 'change or remove things'} in "
@@ -227,7 +288,8 @@ async def do(app_name: str, goal: str, *, context: str = "", confirmed: bool = F
         code, out = await osascript(script)
         if code == 0:
             ccode, seen = await osascript(plan.get("check") or 'return ""')
-            if ccode != 0 or not seen.strip() or seen.strip().lower() == "false":
+            said = seen.strip().lower()
+            if ccode != 0 or not said or said == "false" or said.startswith("not "):
                 proof = seen.strip() or "the check returned nothing"
                 _record(app, goal, plan, "unverified", proof)
                 return (f"{note}The action ran in {app}, but I couldn't verify the result: "

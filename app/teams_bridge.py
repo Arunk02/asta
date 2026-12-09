@@ -1980,7 +1980,15 @@ _ATTACH_BUTTON = ('button[data-tid="file-attach-button"]',
                   'button[title*="Attach"]')
 _UPLOAD_FROM_DEVICE = ('[role="menuitem"]:has-text("Upload from this device")',
                        '[role="menuitem"]:has-text("Upload from my computer")',
-                       'button:has-text("Upload from this device")')
+                       'button:has-text("Upload from this device")',
+                       # 9 Dec: the attach menu (recent files first) no longer
+                       # matched either wording, so no chooser ever opened. Any
+                       # item that STARTS with "Upload" — anchored, so a recent
+                       # file with "upload" in its name is never clicked. No backslashes: CSS
+                       # strings eat them.
+                       '[role="menuitem"]:text-matches("^upload [a-z]", "i")',
+                       '[role="option"]:text-matches("^upload [a-z]", "i")',
+                       'button:text-matches("^upload [a-z]", "i")')
 
 
 #: The attach-related controls on screen right now: buttons whose label, title or
@@ -1996,8 +2004,8 @@ _ATTACH_SEEN_JS = """
     .map(label).filter(t => want.test(t));
   const items = Array.from(document.querySelectorAll('[role="menuitem"], [role="menuitemradio"], [role="option"]'))
     .filter(visible).map(e => ((e.innerText || '').trim().split('\\n')[0] || label(e)).slice(0, 60));
-  return 'buttons: ' + [...new Set(buttons)].slice(0, 12).join(' | ') +
-         ' ;; menu: ' + [...new Set(items)].slice(0, 12).join(' | ');
+  return 'menu: ' + [...new Set(items)].slice(-15).join(' | ') +
+         ' ;; buttons: ' + [...new Set(buttons)].slice(0, 12).join(' | ');
 }
 """
 
@@ -2032,7 +2040,7 @@ async def _attach(page, files: list[str]) -> None:
         if not inp:
             # What Teams offered instead, so the next selector is read off the
             # page rather than guessed (9 Dec: the chooser stopped opening).
-            store.record_outcome("teams", "attach_failed", detail=f"saw: {seen}"[:600])
+            store.record_outcome("teams", "attach_failed", detail=f"saw: {seen}"[:1500])
             raise RuntimeError(f"could not attach {', '.join(names)} — {why}. Nothing was sent.")
         await inp.set_input_files(files)
     deadline = time.time() + 90

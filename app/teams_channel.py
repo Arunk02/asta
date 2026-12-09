@@ -46,6 +46,10 @@ POLL_SECONDS = float(os.environ.get("ASTA_TEAMS_CHANNEL_POLL", "20"))
 #: Teams cards truncate long text, and a phone shows little more than this.
 MAX_CHARS = 4000
 SEEN_KEY = "teams_channel_seen"
+#: While the chat is unread for him, how often it is still opened. Sending a
+#: message marks a chat read, so an unread chat holds nothing new from him; this
+#: is only the net under that, and each read gives the chat back unread.
+UNREAD_RECHECK_SECONDS = 300.0
 HANDLED_KEY = "teams_channel_handled"
 HANDLED_MAX = 200
 #: His phone conversation: every turn from the Teams channel, one thread.
@@ -202,6 +206,26 @@ def new_commands(rows: list[dict], chat: str, seen: float) -> list[dict]:
     return sorted(out, key=lambda r: float(r["sent_at"]))
 
 
+def unread_for_him(chat: str) -> bool | None:
+    """Is the chat bold on his rail, from the rail watcher's last picture — no
+    page opened. None when the watcher is not reporting."""
+    from . import chat_watch
+    if not chat_watch.rail_alive():
+        return None
+    want = (chat or "").strip().lower()
+    return any((c or "").strip().lower() == want for c in chat_watch._RAIL["unread"])
+
+
+def due(unread: bool | None, read_while_unread: float | None, now: float) -> bool:
+    """Open the chat this pass? Asta's cards land unread for him, and opening the
+    chat marks them seen — every 20 s, before he could look (9 Dec). So while it
+    is unread: read once (a command he sent just before a card), then only every
+    UNREAD_RECHECK_SECONDS."""
+    if not unread:
+        return True
+    return read_while_unread is None or now - read_while_unread >= UNREAD_RECHECK_SECONDS
+
+
 async def poll_loop(handle_turn) -> None:
     """Read the chat forever. Each new message of his goes to handle_turn(text)."""
     from . import teams_bridge
@@ -209,8 +233,18 @@ async def poll_loop(handle_turn) -> None:
     # First start: what is already in the chat is history, not a command.
     seen = float(store.kv_get(SEEN_KEY) or 0) or time.time()
     store.kv_set(SEEN_KEY, str(seen))
+    read_while_unread: float | None = None
     while True:
         try:
+            now = time.time()
+            unread = unread_for_him(chat)
+            if not unread:
+                read_while_unread = None
+            if not due(unread, read_while_unread, now):
+                await asyncio.sleep(POLL_SECONDS)
+                continue
+            if unread:
+                read_while_unread = now
             rows = await teams_bridge.read_history(chat, limit=20)
             for r in new_commands(rows, chat, seen):
                 seen = max(seen, float(r["sent_at"]))

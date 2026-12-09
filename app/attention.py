@@ -202,13 +202,24 @@ _CRITICAL = re.compile(
     r"p1|sev ?1|severity ?1|critical|data loss|all requests failing)\b", re.I)
 
 
+#: A person away, not a system broken. 9 Dec: an out-of-office mail ("I have been
+#: down with cold and fever…") matched the bare "down" above and reached his
+#: phone as "🚨 Broken now". Someone being away is never breakage, so this wins
+#: over every word in `_CRITICAL`.
+_ABSENCE = re.compile(
+    r"\b(ooo|out of (the )?office|on leave|sick leave|leave today|on vacation|"
+    r"unwell|not feeling well|fever|down with (a |the )?(cold|flu|fever|covid|"
+    r"illness|infection|viral))\b", re.I)
+
+
 def looks_critical(*parts: str) -> bool:
     """Whether this text describes something already broken.
 
     Takes loose parts so a caller can pass subject and body, or one rendered feed
     row, without either of them having to know the other's shape.
     """
-    return bool(_CRITICAL.search(" ".join(p for p in parts if p)))
+    text = " ".join(p for p in parts if p)
+    return bool(_CRITICAL.search(text)) and not _ABSENCE.search(text)
 
 
 def score(action: bool, text: str, *, addressed: bool = False, critical: bool = False,

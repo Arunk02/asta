@@ -1243,6 +1243,14 @@ def _one_of(matches: list[dict], asked: str, noun: str,
         f"Refusing to guess: ask Arun which one he means and use the full name.")
 
 
+def gives_back_unread(chat: str, rows: list[dict] | None = None) -> bool:
+    """After Asta read it, does a chat that was unread for him go back to unread?
+    A person's own chat, and his chat with Asta — that one holds Asta's cards to
+    him. A group is left read (his call, 2 Oct)."""
+    from . import chat_watch
+    return one_to_one(chat, rows) or chat_watch._is_his_channel(chat)
+
+
 def one_to_one(chat: str, rows: list[dict] | None = None) -> bool:
     """A person's own chat, not a group: named like a person (no separators,
     a few words), and everyone else who wrote in it is that person."""
@@ -1855,9 +1863,11 @@ async def _read_history(chat: str, since: float | None = None, limit: int = 200,
         # Never left open (see `park`). A 1:1 that was unread for him is given
         # back unread — a person wrote to HIM. A group is left read: anything in
         # it for him is caught and brought to him, and an unread mark he never
-        # acts on only keeps Asta re-opening it (his call, 2 Oct).
+        # acts on only keeps Asta re-opening it (his call, 2 Oct). His own chat
+        # with Asta is given back too: it holds Asta's cards to him, and reading
+        # it for his commands marked every card seen within 20 s (9 Dec).
         await park(page)
-        if was_unread and one_to_one(chat, rows) and await mark_unread(page, chat):
+        if was_unread and gives_back_unread(chat, rows) and await mark_unread(page, chat):
             with contextlib.suppress(Exception):
                 from . import chat_watch
                 chat_watch.note_restored(chat)

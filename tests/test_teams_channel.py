@@ -203,3 +203,69 @@ def test_a_hot_read_of_his_channel_chat_opens_nothing(monkeypatch, threads_on):
     monkeypatch.setattr(chat_watch, "_inflight_all", lambda: ["Asta"])
     asyncio.run(chat_watch.sweep(only=["Asta"]))
     assert opened == []
+
+
+# --- Asta's cards stay unread for him (9 Dec) ---------------------------------
+
+def test_his_asta_chat_is_given_back_unread_after_a_read(monkeypatch):
+    monkeypatch.setenv("ASTA_TEAMS_CHANNEL_CHAT", CHAT)
+    cards = [{"sender": "Workflows", "text": "📅 Standup in 10 min"}]
+    assert teams_bridge.gives_back_unread(CHAT, cards)
+    room = [{"sender": "Alex Example", "text": "ready"}, {"sender": "Sam Example", "text": "fyi"}]
+    assert not teams_bridge.gives_back_unread("Example Team Room", room)
+
+
+def test_an_unread_asta_chat_is_read_once_then_only_on_the_recheck():
+    assert teams_channel.due(False, None, 1000.0)
+    assert teams_channel.due(None, None, 1000.0), "rail not reporting: read as before"
+    assert teams_channel.due(True, None, 1000.0), "first pass while unread: read once"
+    assert not teams_channel.due(True, 1000.0, 1020.0)
+    assert not teams_channel.due(True, 1000.0, 1000.0 + teams_channel.UNREAD_RECHECK_SECONDS - 1)
+    assert teams_channel.due(True, 1000.0, 1000.0 + teams_channel.UNREAD_RECHECK_SECONDS)
+
+
+def test_the_poll_stops_opening_an_unread_asta_chat(monkeypatch):
+    """Card lands → chat bold for him → one read (catches a command sent just
+    before it) → no more opening while it stays bold → he reads it → normal."""
+    monkeypatch.setenv("ASTA_TEAMS_CHANNEL_CHAT", CHAT)
+    reads: list[float] = []
+    clock = {"t": 10_000.0}
+    bold = {"on": True}
+    passes = {"n": 0}
+
+    async def read_history(chat, limit=20):
+        reads.append(clock["t"])
+        return []
+
+    async def tick(_):
+        passes["n"] += 1
+        clock["t"] += teams_channel.POLL_SECONDS
+        if passes["n"] == 5:
+            bold["on"] = False                 # he opened the chat
+        if passes["n"] >= 7:
+            raise asyncio.CancelledError
+
+    async def handle(text):
+        return ""
+
+    monkeypatch.setattr(teams_bridge, "read_history", read_history)
+    monkeypatch.setattr(teams_channel.asyncio, "sleep", tick)
+    monkeypatch.setattr(teams_channel.time, "time", lambda: clock["t"])
+    monkeypatch.setattr(teams_channel, "unread_for_him", lambda chat: bold["on"])
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(teams_channel.poll_loop(handle))
+    start = 10_000.0
+    step = teams_channel.POLL_SECONDS
+    assert reads[0] == start, "read once when it turned unread"
+    assert all(t >= start + 5 * step for t in reads[1:]), reads
+    assert len(reads) == 3, "back to every pass once he has read it"
+
+
+def test_unread_comes_from_the_rail_without_opening_anything(monkeypatch):
+    monkeypatch.setattr(chat_watch, "rail_alive", lambda now=None: True)
+    monkeypatch.setitem(chat_watch._RAIL, "unread", {CHAT})
+    assert teams_channel.unread_for_him(CHAT.lower()) is True
+    monkeypatch.setitem(chat_watch._RAIL, "unread", set())
+    assert teams_channel.unread_for_him(CHAT) is False
+    monkeypatch.setattr(chat_watch, "rail_alive", lambda now=None: False)
+    assert teams_channel.unread_for_him(CHAT) is None

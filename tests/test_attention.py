@@ -993,3 +993,21 @@ async def test_activity_reader_distinguishes_real_rows_empty_feed_and_broken_mar
             assert await page.evaluate(teams_bridge._ACTIVITY_SCROLL_JS)
         finally:
             await browser.close()
+
+
+# --- someone away is not something broken (9 Dec) ---------------------------
+
+def test_an_out_of_office_note_is_not_breakage():
+    from app import outlook
+    mail = {"subject": "Alex-OOO", "sender": "Alex Example",
+            "preview": "Hello Team, I have been down with cold and fever since the last "
+                       "2 days, so I am taking leave today."}
+    assert not attention.looks_critical(mail["subject"], mail["preview"])
+    assert not outlook.is_critical(mail)
+    assert not outlook.is_alerty(mail)
+
+
+def test_real_outage_wording_still_alerts():
+    for text in ("booking-service pods down in prod", "service is down since 10:00",
+                 "outage: all requests failing", "connection refused from db"):
+        assert attention.looks_critical(text), text

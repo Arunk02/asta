@@ -1144,7 +1144,7 @@ def test_a_group_is_left_read_and_a_persons_chat_given_back_unread():
     assert not tb.one_to_one("Fake Internal Team", room)
     assert not tb.one_to_one("Shabda Anubhav, Vinish, +2", vin)
     src = (Path(tb.__file__)).read_text()
-    assert "if was_unread and one_to_one(chat, rows) and await mark_unread(page, chat):" in src
+    assert "if was_unread and gives_back_unread(chat, rows) and await mark_unread(page, chat):" in src
 
 
 def test_teams_painting_its_icon_bar_is_not_six_chats_moving(rail):

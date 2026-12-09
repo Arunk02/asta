@@ -93,6 +93,7 @@ def test_it_reaches_his_phone_and_says_so_when_it_cannot(monkeypatch):
 
     monkeypatch.setattr(notify, "phone_file", wa_document)
     monkeypatch.setattr(notify, "notify", push)
+    monkeypatch.setattr(files, "RETRY_SECONDS", 0)
     made = files.make("xlsx", "topics", rows=ROWS, title="Topics")
     assert asyncio.run(files.deliver(made))["sent"] is True
     # The document IS the message: it arrives with its caption. A second "📎"
@@ -102,7 +103,9 @@ def test_it_reaches_his_phone_and_says_so_when_it_cannot(monkeypatch):
     assert any("topics.xlsx" in n["text"] for n in store.list_notifications(10)), \
         "…but the bell still records it"
     assert asyncio.run(files.deliver(made))["sent"] is False
-    assert "on your Mac" in pushed[-1]
+    assert "Teams would not take it (tried twice)" in pushed[-1]
+    assert made.path not in pushed[-1], "never a path: he reads it away from the Mac"
+    assert len(sent) == 3, "the failed one was tried twice"
     kinds = [o["outcome"] for o in store.recent_outcomes(10) if o["kind"] == "file"]
     assert kinds == ["written", "delivered"]
 
@@ -121,7 +124,7 @@ def test_the_capability_writes_checks_and_reports(monkeypatch):
     out = asyncio.run(agent.make_file("xlsx", "topics", ROWS, "Topics per environment"))
     assert out.startswith("Sent to his phone") and "3 row(s) × 3 column(s)" in out
     deck = asyncio.run(agent.make_file("pptx", "slides", ROWS, "Topics per environment"))
-    assert deck.startswith("Sent to his phone") and deck.endswith(".pptx)")
+    assert deck.startswith("Sent to his phone") and "slides.pptx" in deck and "/" not in deck
     bad = asyncio.run(agent.make_file("keynote", "slides", ROWS))
     assert bad.startswith("Not created")
 

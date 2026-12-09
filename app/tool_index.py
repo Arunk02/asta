@@ -196,7 +196,8 @@ _REQUIRED = (
     # The same test the prompt uses to tell the brain "call make_file". Without it
     # here, "make a short deck of my open tasks" was told to use a tool it had not
     # been given — "tasks" outranked every file word. One definition, both doors.
-    ("asked_for_a_file", ("make_file",)),
+    ("asked_for_a_file", ("make_file", "send_file")),
+    ("asked_to_send_a_file", ("send_file",)),
 )
 
 #: Asking what production is doing. The ranker put `task_result` and

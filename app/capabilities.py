@@ -96,6 +96,11 @@ _TABLE: tuple[Capability, ...] = (
                note="THE way to answer “give me this in Excel / a sheet / a report”. Code "
                     "writes the file and checks it; it is then sent to his phone. Never "
                     "paste a table into chat instead."),
+    Capability("send_file", "hands",
+               http='POST /api/files/send {"path":"~/…/report.pdf"} or {"task":745}',
+               note="THE way to hand him a file that already exists — attached in his "
+                    "Asta chat on Teams. Never answer with a file path instead: he is "
+                    "not at the Mac. Only ever to him."),
     Capability("read_data_file", "hands", http="GET /api/files?path={path}",
                note="A spreadsheet or document he shared, as rows you can answer from."),
     Capability("use_app", "hands", write=True,

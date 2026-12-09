@@ -724,6 +724,11 @@ def turn_hints(conv: dict, via: str, user_text: str = "", *, recap: bool = True)
     # that is. Every brain gets the same sentence, because a rule that holds on
     # one CLI and not the other is two assistants. Same definition the
     # substitution guard uses, so the prompt and the refusal cannot drift apart.
+    if consent.asked_to_send_a_file(user_text or ""):
+        parts.append(
+            "THIS MESSAGE ASKS FOR A FILE THAT EXISTS. `send_file` attaches it in his "
+            "Asta chat on Teams (path=…, or task=N for a task's plan). Call it. NEVER "
+            "answer with the file's path — he is not at the Mac to open it.")
     if consent.asked_for_a_file(user_text or ""):
         parts.append(
             "THIS MESSAGE ASKS FOR A FILE. `make_file` is how that happens: you "

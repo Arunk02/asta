@@ -51,7 +51,8 @@ class Made:
     summary: str
 
     def line(self) -> str:
-        return f"{Path(self.path).name} — {self.summary} ({self.path})"
+        # No path: the caption is read on his phone, away from the Mac (9 Dec).
+        return f"{Path(self.path).name} — {self.summary}"
 
 
 def make(kind: str, name: str, rows: list[list] | None = None,
@@ -340,12 +341,22 @@ def read(path: str, limit: int = 500) -> dict:
         return {"rows": [], "text": "", "error": f"could not read {p.name}: {exc}"}
 
 
+#: Seconds before the one retry of a file Teams did not take.
+RETRY_SECONDS = 20
+
+
 async def deliver(made: Made, caption: str = "") -> dict:
     """Put the file where he is: his Teams channel if it will carry it, else a
     line telling him exactly where it is on the Mac. Never silently nowhere."""
+    import asyncio
+
     from . import notify, store
     line = caption or made.line()
     sent = await notify.phone_file(made.path, line)
+    if not sent:
+        # One more try before telling him: a Teams upload fails now and then.
+        await asyncio.sleep(RETRY_SECONDS)
+        sent = await notify.phone_file(made.path, line)
     store.record_outcome("file", "delivered" if sent else "written",
                          subject=Path(made.path).name, detail=made.summary[:200])
     if sent:
@@ -355,7 +366,9 @@ async def deliver(made: Made, caption: str = "") -> dict:
         # bell still records it, which is all the second message ever added.
         store.add_notification(f"📎 {line}", "file")
         return {"sent": True, "path": made.path}
-    await notify.notify(f"📄 {line}\n\nIt is on your Mac — Teams would not take it.",
+    # No path: he reads this away from the Mac (9 Dec).
+    await notify.notify(f"📄 {Path(made.path).name} is made, but Teams would not take it "
+                        f"(tried twice). Say “send {Path(made.path).name}” and I'll retry.",
                         "file", urgency="direct", considered=True)
     return {"sent": False, "path": made.path}
 

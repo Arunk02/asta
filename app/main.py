@@ -1496,6 +1496,13 @@ async def api_make_file(request: Request):
         b.get("title", ""), b.get("text", ""), bool(b.get("send", True)))}
 
 
+@app.post("/api/files/send", dependencies=[Depends(require_auth)])
+async def api_send_file(request: Request):
+    b = await request.json()
+    return {"ok": True, "detail": await agent_mod.send_file(
+        b.get("path", ""), int(b.get("task") or 0), b.get("caption", ""))}
+
+
 @app.post("/api/apps", dependencies=[Depends(require_auth)])
 async def api_use_app(request: Request):
     b = await request.json()
@@ -2982,6 +2989,13 @@ _WAITS_ON_A_TASK = re.compile(
     r"|^\s*(?:wait(?:ing)?|keep\s+(?:checking|waiting)|poll(?:ing)?|monitor(?:ing)?)\b"
     r"|\b(?:wait(?:ing)?\s+for|until)\s+(?:the\s+|its\s+|his\s+|their\s+)?[\w\s]{0,30}?"
     r"(?:outcome|result|notification|reply|response|completion|call\s+to\s+end)\b", re.I)
+
+
+#: "send me the plan of task 745", "share plan.md for #745", "plan #745 pdf please".
+_PLAN_ASK = re.compile(
+    r"^\W*(?:(?:can|could)\s+you\s+|please\s+)?(?:send|share|give|attach|forward)\s+(?:me\s+)?"
+    r"(?:the\s+)?(?:full\s+|whole\s+)?plan(?:\.md|\.pdf|\s+(?:file|pdf|md|doc))?\s+"
+    r"(?:of|for)\s+(?:task\s+)?#?(\d{1,6})\W*(?:please|pls)?\W*$", re.I)
 
 
 def _start_turn(conv: dict, user_text: str, sink, channel: str) -> asyncio.Task:
@@ -5240,6 +5254,18 @@ async def _dispatch(conv: dict, user_text: str, sink, channel: str = "web",
     # "open intellij" / "open youtube" — a window, now. No brain: a launch that
     # waits on a chat turn has already failed at the thing he asked for.
     from . import apps
+    # "send me the plan of #745": the file itself, into his Asta chat — never a
+    # path (9 Dec: he is not at the Mac to open it).
+    plan_for = _PLAN_ASK.match(his_words(user_text) or "") if frontdesk.enabled() else None
+    if plan_for:
+        frontdesk.record("send_file", f"plan #{plan_for.group(1)}")
+        line = await agent_mod.send_file(task=int(plan_for.group(1)))
+        store.add_ui_message(cid, "user", user_text.strip(), {"channel": channel})
+        store.add_ui_message(cid, "assistant", line, {"via": "send_file", "channel": channel})
+        await sink.send({"type": "delta" if channel == "web" else "note", "text": line})
+        if channel == "web":
+            await sink.send({"type": "done", "tools": []})
+        return None
     if frontdesk.enabled() and apps.enabled():
         # "close spotify", "close the youtube tab", "next song", "pause" — no
         # brain: a close that waits on a chat turn (and then asks for a yes) has

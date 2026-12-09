@@ -1740,6 +1740,7 @@ async def _sweep_threads(notify=None, only: list[str] | None = None) -> list[dic
     # So is one an earlier sweep read and never finished: the rail no longer shows
     # it as unread, so nothing else would bring it back.
     chats += [c for c in _inflight_all() if c not in chats and only is None]
+    chats = [c for c in chats if not _is_his_channel(c)]
     read_ok: set[str] = set()
     for chat in chats:
         opened += 1
@@ -2375,6 +2376,11 @@ async def sweep(notify=None, only: list[str] | None = None) -> list[dict]:
     per-message path below is kept whole, as the rollback.
     """
     from . import threads
+    # His channel chat is never a colleague's, whichever path names it: the rail
+    # watcher's "hot" list came here directly and skipped candidates()'s filter,
+    # so Asta's own Workflows cards were read back and pushed to him (9 Dec).
+    if only is not None:
+        only = [c for c in only if not _is_his_channel(c)]
     if threads.enabled():
         return await _sweep_threads(notify, only)
     from . import attention, responder, triage

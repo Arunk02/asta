@@ -184,3 +184,22 @@ def test_the_sweep_never_treats_his_channel_chat_as_a_colleague(monkeypatch):
     assert not chat_watch._is_his_channel("Alex Example")
     monkeypatch.setenv("ASTA_TEAMS_CHANNEL_CHAT", "")
     assert not chat_watch._is_his_channel("Asta")
+
+
+@pytest.mark.parametrize("threads_on", ["1", "0"])
+def test_a_hot_read_of_his_channel_chat_opens_nothing(monkeypatch, threads_on):
+    """Live, 9 Dec: the rail watcher saw the Asta chat bold and swept it directly,
+    past candidates()'s filter; Asta's own Workflows cards came back as pushes
+    ("Workflows in Asta: …") three times in one morning."""
+    monkeypatch.setenv("ASTA_TEAMS_CHANNEL_CHAT", "Asta")
+    monkeypatch.setenv("ASTA_THREADS", threads_on)
+    opened = []
+
+    async def new_in(chat, *a, **k):
+        opened.append(chat)
+        return []
+    monkeypatch.setattr(chat_watch, "new_in", new_in)
+    monkeypatch.setattr(chat_watch, "_held_all", lambda: ["Asta"])
+    monkeypatch.setattr(chat_watch, "_inflight_all", lambda: ["Asta"])
+    asyncio.run(chat_watch.sweep(only=["Asta"]))
+    assert opened == []

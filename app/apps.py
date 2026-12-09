@@ -914,7 +914,11 @@ async def play(query: str, browser: str = "chrome") -> str:
 async def open_it(kind: str, what: str, browser: str = "") -> str:
     """One line for him: what was opened, or what happened instead."""
     if kind == "play":
-        return await play(what, browser or "chrome")
+        if (browser or "chrome").lower() == "chrome":
+            # One YouTube tab: a new song goes where the last one played (9 Dec).
+            from . import app_control
+            return await app_control.play_youtube(what)
+        return await play(what, browser)
     if kind == "missing":
         instead = INSTEAD.get(what, "")
         return f"⚠️ {what} isn't installed on this Mac." + (f" {instead}." if instead else "")

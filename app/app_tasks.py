@@ -132,6 +132,11 @@ Reply with ONLY this JSON:
 #: What a script writer cannot learn from an app's dictionary, per app (lower-case
 #: app name). Added to the brief for that app only.
 _APP_HINTS = {
+    "microsoft outlook": """Outlook notes:
+- "Important mail" means the mail listed in Context, when there is a list: find
+  each in the inbox by subject and `open` it. Never open all high-priority mail.
+- The check returns the subjects it opened, or "not found: <what was missing>"
+  when none matched or the list is empty.""",
     "spotify": """Spotify notes:
 - Spotify's scripting cannot search. When he describes music without a link
   ("tamil songs", "some jazz", "latest songs"), choose a well-known PUBLIC
@@ -144,6 +149,37 @@ _APP_HINTS = {
   current track & " — " & artist of current track when player state is playing,
   else "not playing".""",
 }
+
+_IMPORTANT = re.compile(r"\b(important|imp|urgent|priority|top|needs?\s+me)\b", re.I)
+
+
+def ranked_mail(limit: int = 5) -> str:
+    """Asta's own ranking of his open mail, most important first — one line each.
+    9 Dec: "open the important mail" opened Outlook's high-priority flag, found
+    none, and still said Done; what matters is what Asta already ranked."""
+    try:
+        with store._connect() as conn:
+            rows = conn.execute(
+                "SELECT who, what FROM attention WHERE source='outlook' AND "
+                "state NOT IN ('done','dropped','acted') AND priority <= 1 "
+                "AND last_seen > strftime('%s','now','-3 days') "
+                "ORDER BY priority ASC, last_seen DESC LIMIT ?", (limit,)).fetchall()
+    except Exception:                                          # noqa: BLE001
+        return ""
+    return "\n".join(f"- {r['what']} (from {r['who']})" for r in rows if r["what"])
+
+
+_IDEA_OPEN_FIRST = re.compile(
+    r"^\W*(?:can you\s+|could you\s+|please\s+)?open\s+(?P<open>(?:the\s+)?(?:project|repo|file)\s+"
+    r"[\w./:-]+(?:\s+(?:line|at)\s+\d+)?)\s+(?:in|on|with)\s+(?:intellij|idea)\b(?P<rest>.*)$", re.I)
+
+
+def intellij_open_first(text: str) -> str:
+    """The opening half of "open project X in intellij and explain Y" — '' when
+    the line is not that shape."""
+    m = _IDEA_OPEN_FIRST.match(" ".join((text or "").split()))
+    return m.group("open") if m and m.group("rest").strip() else ""
+
 
 #: A Spotify link inside a script: spotify:<kind>:<22-character id>.
 _SPOTIFY_LINK = re.compile(r"spotify:(playlist|album|track|artist|show|episode):([A-Za-z0-9]{22})")
@@ -248,6 +284,12 @@ async def do(app_name: str, goal: str, *, context: str = "", confirmed: bool = F
     app = path.stem
     if app.lower().startswith("intellij"):
         return await in_intellij(goal, context=context)
+    if app == "Microsoft Outlook" and _IMPORTANT.search(goal):
+        ranked = ranked_mail()
+        context = (context + "\n" if context else "") + (
+            "The mail Asta ranks as important for him right now (open THESE, matched by "
+            "subject; never all high-priority mail):\n" + ranked if ranked
+            else "Asta has no mail ranked important right now — say so in the check.")
     words = dictionary(path, goal)
     if not words:
         # No scripting door (IntelliJ, VS Code, Teams, Postman…): the window's
@@ -296,6 +338,9 @@ async def do(app_name: str, goal: str, *, context: str = "", confirmed: bool = F
                         f"{proof[:200]}. I haven't repeated it; it may already have taken effect.")
             proof = seen
             _record(app, goal, plan, "done", proof)
+            if app.lower() == "spotify":
+                from . import app_control
+                app_control.note_spotify_played(goal)
             return f"{note}Done in {app}: {(plan.get('changes') or goal).rstrip('.')}. Checked: {proof[:200]}"
         hint = _permission_hint(out, app)
         if hint:

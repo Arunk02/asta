@@ -5241,9 +5241,33 @@ async def _dispatch(conv: dict, user_text: str, sink, channel: str = "web",
     # waits on a chat turn has already failed at the thing he asked for.
     from . import apps
     if frontdesk.enabled() and apps.enabled():
+        # "close spotify", "close the youtube tab", "next song", "pause" — no
+        # brain: a close that waits on a chat turn (and then asks for a yes) has
+        # already failed at the thing he asked for (9 Dec).
+        from . import app_control
+        said = his_words(user_text)
+        closing = app_control.close_ask(said)
+        media = None if closing else app_control.media_ask(said)
+        if closing or media:
+            frontdesk.record("close" if closing else "media", closing or media[0])
+            line = await (app_control.close_it(closing) if closing
+                          else app_control.media_it(*media))
+            store.add_ui_message(cid, "user", user_text.strip(), {"channel": channel})
+            store.add_ui_message(cid, "assistant", line, {"via": "app_control", "channel": channel})
+            await sink.send({"type": "delta" if channel == "web" else "note", "text": line})
+            if channel == "web":
+                await sink.send({"type": "done", "tools": []})
+            return None
+        # "open project X in intellij and explain Y": the launcher opens it now,
+        # and the explaining goes on to a brain below (9 Dec: the brain tried to
+        # open it itself, could not, and asked him to do it).
+        from . import app_tasks
+        ide = app_tasks.intellij_open_first(said)
+        if ide:
+            frontdesk.record("app_task", "intellij-open")
+            await sink.send({"type": "note", "text": await app_tasks.in_intellij(ide)})
         # "open excel and add a column Status" — a task inside an app, said as
         # one instruction. Done, checked, and reported; not a window left open.
-        from . import app_tasks
         inside = app_tasks.direct_ask(his_words(user_text))
         if inside:
             frontdesk.record("app_task", inside[0])

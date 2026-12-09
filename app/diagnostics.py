@@ -120,7 +120,13 @@ def certs() -> list[dict]:
     out = []
     for env, spec in getattr(mod, "ENV_MAP", {}).items():
         base = spec.get("cert", env)
-        state, why = _cert_state(config_dir / f"{base}.pem", config_dir / f"{base}.key")
+        # The same lookup Asta's own Temporal reads use: env vars, then the
+        # Keychain, then the files under the proxy's CONFIG_DIR.
+        from . import temporal
+        pem, key = temporal.certs(base)
+        if not (pem.exists() and key.exists()) and config_dir != temporal.CONFIG_DIR:
+            pem, key = config_dir / f"{base}.pem", config_dir / f"{base}.key"
+        state, why = _cert_state(pem, key)
         out.append({"env": env, "cert": base, "state": state, "why": why,
                     "ok": state in ("ok", "expiring")})
     return out

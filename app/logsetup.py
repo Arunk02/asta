@@ -15,10 +15,38 @@ cannot be stamped from here and are left as they are.
 from __future__ import annotations
 
 import logging
+import re
 import sys
 
 DATEFMT = "%Y-%m-%d %H:%M:%S"
 FORMAT = "%(asctime)s %(levelname)-7s %(name)s: %(message)s"
+
+
+#: A credential carried in a URL's query string. The web UI and the voice
+#: helper authenticate their websockets with ?token=…, and uvicorn logs every
+#: request line whole, so the API token sat in server.log in plain text on
+#: every connect (644 lines when it was found, 9 Dec).
+_SECRET_QUERY = re.compile(r"([?&](?:token|access_token|api_key|key|sig|code)=)[^&\s\"']+",
+                           re.IGNORECASE)
+
+
+def redact(text: str) -> str:
+    return _SECRET_QUERY.sub(r"\1<redacted>", text)
+
+
+class RedactSecrets(logging.Filter):
+    """Masks query-string credentials in a record's message and arguments,
+    keeping the argument tuple's shape (uvicorn's access formatter reads it)."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.msg, str):
+            record.msg = redact(record.msg)
+        if isinstance(record.args, tuple):
+            record.args = tuple(redact(a) if isinstance(a, str) else a for a in record.args)
+        elif isinstance(record.args, dict):
+            record.args = {k: redact(v) if isinstance(v, str) else v
+                           for k, v in record.args.items()}
+        return True
 
 
 def apply() -> None:
@@ -48,5 +76,10 @@ def apply() -> None:
         root.addHandler(handler)
     if root.level == logging.NOTSET or root.level > logging.WARNING:
         root.setLevel(logging.WARNING)
+    # On every handler, so a record propagated from any child logger is masked too.
+    for name in ("", "uvicorn", "uvicorn.error", "uvicorn.access"):
+        for h in logging.getLogger(name).handlers:
+            if not any(isinstance(f, RedactSecrets) for f in h.filters):
+                h.addFilter(RedactSecrets())
     # Asta's own named loggers (asta.invoke, …) speak at INFO and above.
     logging.getLogger("asta").setLevel(logging.INFO)

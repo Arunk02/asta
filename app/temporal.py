@@ -22,10 +22,14 @@ The map itself names his clusters and namespaces, so it lives beside the databas
 from __future__ import annotations
 
 import asyncio
+import atexit
+import base64
 import json
 import re
 import os
 import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 
 TIMEOUT = 60.0
@@ -67,11 +71,64 @@ class TemporalError(RuntimeError):
 
 
 def certs(name: str) -> tuple[Path, Path]:
-    """(certificate, key) for a cert name; an env var overrides the default path."""
+    """(certificate, key) for a cert name.
+
+    Env vars (TEMPORAL_<NAME>_CERT/_KEY) win; then the login Keychain, where the
+    certs live now (items asta-temporal-<name>-pem/-key, base64, the same ones
+    the Temporal MCP proxy reads); then the plain files under CONFIG_DIR."""
     up = name.upper()
-    cert = os.environ.get(f"TEMPORAL_{up}_CERT") or str(CONFIG_DIR / f"{name}.pem")
-    key = os.environ.get(f"TEMPORAL_{up}_KEY") or str(CONFIG_DIR / f"{name}.key")
+    cert_env = os.environ.get(f"TEMPORAL_{up}_CERT")
+    key_env = os.environ.get(f"TEMPORAL_{up}_KEY")
+    if not (cert_env and key_env):
+        kc = _keychain_pair(name)
+        if kc:
+            return kc
+    cert = cert_env or str(CONFIG_DIR / f"{name}.pem")
+    key = key_env or str(CONFIG_DIR / f"{name}.key")
     return Path(os.path.expanduser(cert)), Path(os.path.expanduser(key))
+
+
+_KC_DIR: Path | None = None
+_KC_PAIRS: dict[str, tuple[Path, Path]] = {}
+
+
+def _keychain_item(item: str) -> str:
+    from . import keychain
+    if not keychain.enabled():
+        return ""
+    try:
+        r = subprocess.run(["security", "find-generic-password", "-a", os.environ.get("USER", ""),
+                            "-s", item, "-w"], capture_output=True, text=True, timeout=30)
+    except Exception:                                            # noqa: BLE001
+        return ""
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def _keychain_pair(name: str) -> tuple[Path, Path] | None:
+    """The Keychain copy of a cert and key, written once to a private temp dir
+    (0700, files 0600, removed at exit) for the CLI's --tls-cert-path flags."""
+    global _KC_DIR
+    if name in _KC_PAIRS and all(p.exists() for p in _KC_PAIRS[name]):
+        return _KC_PAIRS[name]
+    pem, key = _keychain_item(f"asta-temporal-{name}-pem"), _keychain_item(f"asta-temporal-{name}-key")
+    if not (pem and key):
+        return None
+    if _KC_DIR is None or not _KC_DIR.exists():
+        _KC_DIR = Path(tempfile.mkdtemp(prefix="asta-tmcp-"))
+        os.chmod(_KC_DIR, 0o700)
+        atexit.register(shutil.rmtree, _KC_DIR, True)
+    out = []
+    try:
+        for suffix, data in (("pem", pem), ("key", key)):
+            path = _KC_DIR / f"{name}.{suffix}"
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "wb") as fh:
+                fh.write(base64.b64decode(data))
+            out.append(path)
+    except (OSError, ValueError):
+        return None
+    _KC_PAIRS[name] = (out[0], out[1])
+    return _KC_PAIRS[name]
 
 
 def _connection(env: str) -> list[str]:

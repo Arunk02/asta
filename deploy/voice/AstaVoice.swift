@@ -29,6 +29,23 @@ let serverURL: URL = {
             token = String(line.dropFirst("ASTA_TOKEN=".count)).trimmingCharacters(in: .whitespaces)
         }
     }
+    if token.isEmpty {
+        // The token lives in the login Keychain (app/keychain/), and .env keeps
+        // the name empty. `security` made the item, so it reads it without a prompt.
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/security")
+        p.arguments = ["find-generic-password", "-s", "asta", "-a", "ASTA_TOKEN", "-w"]
+        let out = Pipe()
+        p.standardOutput = out
+        p.standardError = Pipe()
+        if (try? p.run()) != nil {
+            p.waitUntilExit()
+            if p.terminationStatus == 0 {
+                let data = out.fileHandleForReading.readDataToEndOfFile()
+                token = (String(data: data, encoding: .utf8) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+        }
+    }
     let port = env["ASTA_PORT"] ?? "8321"
     var parts = URLComponents(string: "ws://127.0.0.1:\(port)/ws/voice-mode")!
     parts.queryItems = [URLQueryItem(name: "token", value: token)]

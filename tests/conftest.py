@@ -177,6 +177,16 @@ def _no_machine_side_effects(monkeypatch):
         raise AssertionError("a test reached the real bru")
     monkeypatch.setattr(_bruno, "_bru", _no_bru)
     monkeypatch.setattr(_bruno, "_secret", lambda key: "")
+    # Waking an app opens it on this Mac: every app answers at once in a test.
+    from app import app_tasks as _app_tasks
+
+    async def _answers(app):
+        return True
+    monkeypatch.setattr(_app_tasks, "_answers", _answers)
+
+    async def _classic_outlook():
+        return False
+    monkeypatch.setattr(_app_tasks, "new_outlook", _classic_outlook)
     # The third door, and the only one that reaches a PERSON: his phone. Five
     # tests once pushed real messages to him on every run of the suite (more
     # than two hundred in three days). The Teams channel is off in every test

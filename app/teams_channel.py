@@ -34,6 +34,7 @@ from __future__ import annotations
 import asyncio
 import os
 import time
+from pathlib import Path
 from urllib.parse import urlparse
 
 import httpx
@@ -163,6 +164,7 @@ async def send_file(path: str, caption: str = "") -> bool:
                                           allow_group=True)
     except Exception:                                            # noqa: BLE001
         return False
+    _note_posted_file(Path(path).name)
     return True
 
 
@@ -187,10 +189,42 @@ def _mark_handled(key: str) -> None:
     store.kv_set(HANDLED_KEY, "\n".join(keys[-HANDLED_MAX:]))
 
 
+_POSTED_KEY = "teams_channel_posted_files"
+#: How long a file Asta posted is remembered as its own.
+POSTED_SECONDS = 15 * 60
+
+
+def _note_posted_file(name: str) -> None:
+    import json
+    now = time.time()
+    try:
+        got = json.loads(store.kv_get(_POSTED_KEY) or "[]")
+    except ValueError:
+        got = []
+    got = [g for g in got if now - float(g.get("at") or 0) < POSTED_SECONDS][-20:]
+    got.append({"name": name, "at": now})
+    store.kv_set(_POSTED_KEY, json.dumps(got))
+
+
+def _posted_files(now: float | None = None) -> list[str]:
+    import json
+    now = time.time() if now is None else now
+    try:
+        got = json.loads(store.kv_get(_POSTED_KEY) or "[]")
+    except ValueError:
+        return []
+    return [g["name"] for g in got if g.get("name") and now - float(g.get("at") or 0) < POSTED_SECONDS]
+
+
 def new_commands(rows: list[dict], chat: str, seen: float) -> list[dict]:
-    """His own messages newer than `seen` and not handled yet, oldest first."""
+    """His own messages newer than `seen` and not handled yet, oldest first.
+
+    A message carrying a file Asta itself just posted is Asta's, even when it
+    could not be marked so as it was sent (9 Dec: a plan PDF's caption came
+    back as a command from him)."""
     from . import chat_watch
     done = set(_handled())
+    posted = _posted_files()
     out = []
     for r in rows:
         at = r.get("sent_at")
@@ -201,6 +235,8 @@ def new_commands(rows: list[dict], chat: str, seen: float) -> list[dict]:
         if not (r.get("text") or "").strip():
             continue
         if not chat_watch.written_by_him(r, chat):
+            continue
+        if any(name in (r.get("text") or "") for name in posted):
             continue
         out.append(r)
     return sorted(out, key=lambda r: float(r["sent_at"]))

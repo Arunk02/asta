@@ -57,6 +57,8 @@ _RESUME = re.compile(_POLITE + r"(?:(?:resume|continue|unpause)(?:\s+(?:the\s+)?
 _CHANGE_TO = re.compile(_POLITE + r"(?:change|switch)\s+(?:the\s+)?(?:song|music|track|video)\s+"
                         r"to\s+(?P<q>.{2,80}?)\W*$|" + _POLITE + r"play\s+(?P<q2>.{2,80}?)\s+instead\W*$",
                         re.I)
+#: Lines that name the music, so they are about it even with nothing remembered.
+_SPOKEN_MEDIA = re.compile(r".*\b(?:song|songs|track|music|spotify|playback)\W*$", re.I)
 #: A bare "next" counts only this soon after something was put on.
 BARE_NEXT_SECONDS = 30 * 60
 
@@ -82,7 +84,17 @@ def media_ask(text: str) -> tuple[str, str] | None:
     conversation about tasks is left alone."""
     t = " ".join((text or "").split())
     last = last_media()
-    if not t or last is None:
+    if not t:
+        return None
+    if last is None:
+        # Nothing of Asta's is playing, but "next song" / "pause the music" can
+        # only mean music: answered here (Spotify, if it is open), never by a
+        # brain (9 Dec: one said "Bash is blocked").
+        if _SPOKEN_MEDIA.match(t):
+            for verb, pattern in (("next", _NEXT), ("previous", _PREV), ("pause", _PAUSE),
+                                  ("resume", _RESUME)):
+                if pattern.match(t):
+                    return verb, ""
         return None
     m = _CHANGE_TO.match(t)
     if m:
@@ -134,7 +146,11 @@ async def close_it(what: str) -> str:
     if await _running(what) is False:
         return f"{what} wasn't open."
     try:
-        await apps._osascript(f'tell application "{_q(what)}" to quit', [])
+        # Not waiting for the answer: an app with unsaved work holds the quit
+        # open on its save prompt (9 Dec: Numbers, reported as "may be showing
+        # a permission dialog" after 25 s). Whether it went is checked below.
+        await apps._osascript(f'ignoring application responses\n'
+                              f'tell application "{_q(what)}" to quit\nend ignoring', [])
     except apps.AppError as exc:
         return f"⚠️ {what} did not close — {exc}"
     for _ in range(20):
@@ -145,8 +161,8 @@ async def close_it(what: str) -> str:
         await asyncio.sleep(0.5)
     if await _running(what) is None:
         return f"🛑 Asked {what} to quit (I can't see the process list to confirm)."
-    return (f"⚠️ {what} is still open — it is probably asking you to save something. "
-            f"Nothing was discarded.")
+    return (f"⚠️ {what} is still open — it is asking you whether to save your changes. "
+            f"Answer it there; I never discard work.")
 
 
 async def close_youtube_tab() -> str:
@@ -292,7 +308,11 @@ async def media_it(verb: str, query: str = "") -> str:
         if verb == "change":
             from . import app_tasks
             return await app_tasks.do("spotify", f"play {query}")
-        command = {"next": "next track", "previous": "previous track",
+        # Spotify's "previous track" more than 3 s into a song only restarts it
+        # (9 Dec: "previous song" stayed on the same song): go back to its start
+        # first, so one step back is always the song before.
+        command = {"next": "next track",
+                   "previous": "set player position to 0\n  previous track",
                    "pause": "pause", "resume": "play"}[verb]
         try:
             said = await _spotify(command)
@@ -305,7 +325,10 @@ async def media_it(verb: str, query: str = "") -> str:
             return f"⚠️ Spotify is {state or 'not answering'} — nothing is playing."
         head = {"next": "⏭", "previous": "⏮", "resume": "▶️"}[verb]
         return f"{head} Now playing on Spotify: {track or 'a track'}."
-    return "Nothing I put on is playing."
+    if verb != "change" and await _running("spotify"):
+        remember("spotify", "")
+        return await media_it(verb, query)
+    return "Nothing is playing — tell me what to put on."
 
 
 def note_spotify_played(goal: str) -> None:

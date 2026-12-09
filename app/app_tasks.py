@@ -28,6 +28,7 @@ import asyncio
 import json
 import os
 import re
+import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -169,16 +170,53 @@ def ranked_mail(limit: int = 5) -> str:
     return "\n".join(f"- {r['what']} (from {r['who']})" for r in rows if r["what"])
 
 
+async def new_outlook() -> bool:
+    """The new Outlook for Mac — whose scripting sees no mail at all (9 Dec: the
+    inbox read as 0 messages, so "open the important mail" could never be
+    checked). Its own seam."""
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            "defaults", "read", "com.microsoft.Outlook", "IsRunningNewOutlook",
+            stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL)
+        out, _ = await asyncio.wait_for(proc.communicate(), 10)
+    except Exception:                                          # noqa: BLE001
+        return False
+    return (out or b"").strip() == b"1"
+
+
+async def important_mail_in_new_outlook() -> str:
+    """Outlook opened, and the mail Asta ranks important named — the one honest
+    answer when no script can open a message."""
+    from . import apps
+    try:
+        opened = (await apps.open_app("Microsoft Outlook"))["said"]
+    except apps.AppError as exc:
+        opened = f"Outlook didn't open — {exc}."
+    ranked = ranked_mail()
+    if not ranked:
+        return f"🖥 {opened} Nothing in your mail is ranked important right now."
+    return (f"🖥 {opened} The important mail right now, by my ranking:\n{ranked}\n"
+            "(The new Outlook doesn't let me open a message myself — search its subject there.)")
+
+
 _IDEA_OPEN_FIRST = re.compile(
-    r"^\W*(?:can you\s+|could you\s+|please\s+)?open\s+(?P<open>(?:the\s+)?(?:project|repo|file)\s+"
-    r"[\w./:-]+(?:\s+(?:line|at)\s+\d+)?)\s+(?:in|on|with)\s+(?:intellij|idea)\b(?P<rest>.*)$", re.I)
+    r"^\W*(?:can you\s+|could you\s+|please\s+)?open\s+(?:the\s+)?(?:(?P<kind>project|repo|file)\s+)?"
+    r"(?P<name>[\w./:-]+(?:\s+(?:line|at)\s+\d+)?)\s+(?:in|on|with)\s+(?:intellij|idea)\b"
+    r"(?P<rest>.*)$", re.I)
 
 
 def intellij_open_first(text: str) -> str:
-    """The opening half of "open project X in intellij and explain Y" — '' when
-    the line is not that shape."""
+    """The opening half of "open [project] X in intellij and explain Y" — '' when
+    the line is not that shape. A bare name is a project, or a file when it has a
+    file's ending (9 Dec: "open telikos-email-service in intellij and explain…"
+    was missed for want of the word "project")."""
     m = _IDEA_OPEN_FIRST.match(" ".join((text or "").split()))
-    return m.group("open") if m and m.group("rest").strip() else ""
+    if not m or not m.group("rest").strip():
+        return ""
+    name = m.group("name")
+    kind = (m.group("kind") or ("file" if _IDEA_FILE.search(name) else "project")).lower()
+    return f"{kind} {name}"
 
 
 #: A Spotify link inside a script: spotify:<kind>:<22-character id>.
@@ -272,6 +310,43 @@ def _permission_hint(out: str, app: str) -> str:
     return ""
 
 
+async def _answers(app: str) -> bool:
+    """The app answers (opening it first, if closed). Its own seam. Any reply —
+    even "I don't understand that" — is an answer; only a time-out or "not
+    running" (-1712, -609, -600, -903) means it is still starting."""
+    code, out = await osascript(f'with timeout of 8 seconds\ntell application "{app}" '
+                                f'to get version\nend timeout', timeout=12)
+    return answered(code, out)
+
+
+def answered(code: int, out: str) -> bool:
+    if code == 0:
+        return True
+    return code != 124 and not re.search(r"\((?:-1712|-609|-600|-903)\)", out or "")
+
+
+#: How long an app that is starting (or updating itself) gets to answer.
+WAKE_SECONDS = 150
+
+
+async def awake(app: str) -> str:
+    """Start the app if it is closed and wait until it answers. "" when it does;
+    otherwise the line for him.
+
+    9 Dec: Spotify, reopened right after a close, took ~100 s to answer while it
+    applied an update; every script hit its 25-60 s limit and Asta gave up with
+    "timed out" twice. A tell to a closed app opens it, so asking its version
+    both starts it and says when it is ready."""
+    deadline = time.monotonic() + WAKE_SECONDS
+    while True:
+        if await _answers(app):
+            return ""
+        if time.monotonic() >= deadline:
+            return (f"Not done — {app} is open but not answering (it may be updating "
+                    f"itself or stuck). Give it a minute and ask again.")
+        await asyncio.sleep(3)
+
+
 async def do(app_name: str, goal: str, *, context: str = "", confirmed: bool = False) -> str:
     """Carry out `goal` inside the app. One line for him, always honest."""
     from . import apps
@@ -284,6 +359,8 @@ async def do(app_name: str, goal: str, *, context: str = "", confirmed: bool = F
     app = path.stem
     if app.lower().startswith("intellij"):
         return await in_intellij(goal, context=context)
+    if app == "Microsoft Outlook" and _IMPORTANT.search(goal) and await new_outlook():
+        return await important_mail_in_new_outlook()
     if app == "Microsoft Outlook" and _IMPORTANT.search(goal):
         ranked = ranked_mail()
         context = (context + "\n" if context else "") + (
@@ -300,10 +377,17 @@ async def do(app_name: str, goal: str, *, context: str = "", confirmed: bool = F
                           dictionary=words)
     if _APP_HINTS.get(app.lower()):
         brief += "\n\n" + _APP_HINTS[app.lower()]
+    # Wake the app while the plan is written: a closed app opens in the meantime.
+    waking = asyncio.create_task(awake(app))
     try:
         plan = await _ask_model(brief)
     except Exception as exc:                                   # noqa: BLE001
+        waking.cancel()
         return f"Not done — I couldn't work out how to do that in {app}: {exc}"
+    asleep = await waking
+    if asleep:
+        _record(app, goal, plan, "failed", asleep)
+        return asleep
     if (plan.get("question") or "").strip() and not (plan.get("script") or "").strip():
         return f"Before I do it in {app}: {plan['question'].strip()}"
     for attempt in (1, 2):

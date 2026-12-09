@@ -68,7 +68,7 @@ def test_closing_quits_and_checks_it_is_gone(mac):
     replies["to quit"] = ""
     out = asyncio.run(app_control.close_it("Calculator"))
     assert out == "🛑 Calculator is closed."
-    assert sent == ['tell application "Calculator" to quit']
+    assert sent == ['ignoring application responses\ntell application "Calculator" to quit\nend ignoring']
 
 
 def test_an_app_that_will_not_quit_is_reported_not_forced(mac, monkeypatch):
@@ -79,7 +79,7 @@ def test_an_app_that_will_not_quit_is_reported_not_forced(mac, monkeypatch):
 
     monkeypatch.setattr(app_control, "_running", still)
     out = asyncio.run(app_control.close_it("Calculator"))
-    assert "still open" in out and "Nothing was discarded" in out
+    assert "still open" in out and "asking you whether to save" in out and "never discard" in out
 
 
 def test_closing_something_not_running_says_so(mac):
@@ -93,10 +93,67 @@ def test_finder_is_never_quit_from_chat(mac):
 
 # --- media ----------------------------------------------------------------------
 
-def test_nothing_is_media_until_something_was_put_on(mac):
+def test_a_bare_word_is_media_only_after_something_was_put_on(mac):
     store.kv_set(app_control._MEDIA_KEY, "null")
-    assert app_control.media_ask("next song") is None
     assert app_control.media_ask("pause") is None
+    assert app_control.media_ask("next") is None
+    assert app_control.media_ask("skip") is None
+
+
+def test_a_line_naming_the_music_is_media_even_with_nothing_remembered(mac):
+    store.kv_set(app_control._MEDIA_KEY, "null")
+    assert app_control.media_ask("next song") == ("next", "")
+    assert app_control.media_ask("pause the music") == ("pause", "")
+    assert app_control.media_ask("please resume the music") == ("resume", "")
+    assert app_control.media_ask("what is the next song in the release") is None
+
+
+def test_next_song_with_nothing_remembered_steers_an_open_spotify(mac):
+    sent, replies, _ = mac
+    store.kv_set(app_control._MEDIA_KEY, "null")
+    replies["next track"] = "playing | Example Song — Example Artist"
+    out = asyncio.run(app_control.media_it("next"))
+    assert out == "⏭ Now playing on Spotify: Example Song — Example Artist."
+
+
+def test_next_song_with_nothing_open_says_so(mac):
+    sent, replies, running = mac
+    store.kv_set(app_control._MEDIA_KEY, "null")
+    running.discard("com.example.spotify")
+    assert asyncio.run(app_control.media_it("next")) == "Nothing is playing — tell me what to put on."
+    assert not any("next track" in s for s in sent)
+
+
+def test_an_app_that_is_slow_to_start_is_waited_for(monkeypatch):
+    from app import app_tasks
+    answers = iter([False, False, True])
+    calls = []
+
+    async def ans(app):
+        calls.append(app)
+        return next(answers)
+
+    async def no_sleep(s):
+        return None
+    monkeypatch.setattr(app_tasks, "_answers", ans)
+    monkeypatch.setattr(app_tasks.asyncio, "sleep", no_sleep)
+    assert asyncio.run(app_tasks.awake("Spotify")) == ""
+    assert calls == ["Spotify"] * 3
+
+
+def test_an_app_that_never_answers_is_said_plainly(monkeypatch):
+    from app import app_tasks
+
+    async def ans(app):
+        return False
+
+    async def no_sleep(s):
+        return None
+    monkeypatch.setattr(app_tasks, "_answers", ans)
+    monkeypatch.setattr(app_tasks.asyncio, "sleep", no_sleep)
+    monkeypatch.setattr(app_tasks, "WAKE_SECONDS", 0)
+    out = asyncio.run(app_tasks.awake("Spotify"))
+    assert out.startswith("Not done — Spotify is open but not answering")
 
 
 @pytest.mark.parametrize("said,verb", [
@@ -185,6 +242,16 @@ def test_intellij_opens_first_then_explains():
     assert app_tasks.intellij_open_first("explain ExampleController") == ""
 
 
+@pytest.mark.parametrize("said,opens", [
+    ("open example-service in intellij and explain what the service does", "project example-service"),
+    ("open the example-service in idea and walk me through it", "project example-service"),
+    ("open ExampleController.java in intellij and explain it", "file ExampleController.java"),
+    ("open repo example-service in intellij and explain it", "repo example-service"),
+])
+def test_a_bare_name_still_opens_first(said, opens):
+    assert app_tasks.intellij_open_first(said) == opens
+
+
 def test_important_mail_is_what_asta_ranked(monkeypatch):
     now = time.time()
     with store._connect() as conn:
@@ -198,3 +265,52 @@ def test_important_mail_is_what_asta_ranked(monkeypatch):
     ranked = app_tasks.ranked_mail()
     assert ranked.splitlines() == ["- Prod incident on example-service (from Alex Example)",
                                    "- Review asked for example PR (from Alex Example)"]
+
+
+def test_spotify_previous_goes_to_the_song_before_not_the_start_of_this_one(mac):
+    sent, replies, _ = mac
+    replies["previous track"] = "playing | Earlier Song — Example Artist"
+    app_control.remember("spotify", "tamil songs")
+    out = asyncio.run(app_control.media_it("previous"))
+    assert out == "⏮ Now playing on Spotify: Earlier Song — Example Artist."
+    script = next(s for s in sent if "previous track" in s)
+    assert script.index("set player position to 0") < script.index("previous track")
+
+
+@pytest.mark.parametrize("code,out,awake", [
+    (0, "1.3.5", True),
+    (1, "execution error: Example got an error: Can’t get version. (-1728)", True),
+    (1, "execution error: Spotify got an error: AppleEvent timed out. (-1712)", False),
+    (1, "execution error: Spotify got an error: Connection is invalid. (-609)", False),
+    (124, "timed out", False),
+])
+def test_any_reply_means_the_app_is_awake(code, out, awake):
+    from app import app_tasks
+    assert app_tasks.answered(code, out) is awake
+
+
+def test_important_mail_in_the_new_outlook_is_named_not_scripted(monkeypatch):
+    from app import apps
+    now = time.time()
+    with store._connect() as conn:
+        conn.execute("INSERT INTO attention(key, source, who, what, priority, state, "
+                     "first_seen, last_seen) VALUES (?,?,?,?,?,?,?,?)",
+                     ("k1", "outlook", "Alex Example", "Prod incident on example-service", 0, "new", now, now))
+
+    async def yes():
+        return True
+
+    async def opened(name, asked=True):
+        return {"said": "Microsoft Outlook is open."}
+
+    async def never(*a, **k):
+        raise AssertionError("no script for the new Outlook")
+    monkeypatch.setattr(apps, "enabled", lambda: True)
+    monkeypatch.setattr(app_tasks, "resolve", lambda n: (Path("/Applications/Microsoft Outlook.app"), ""))
+    monkeypatch.setattr(app_tasks, "new_outlook", yes)
+    monkeypatch.setattr(apps, "open_app", opened)
+    monkeypatch.setattr(app_tasks, "_ask_model", never)
+    out = asyncio.run(app_tasks.do("outlook", "open the important mail for me"))
+    assert out.startswith("🖥 Microsoft Outlook is open. The important mail right now")
+    assert "- Prod incident on example-service (from Alex Example)" in out
+    assert "doesn't let me open a message myself" in out

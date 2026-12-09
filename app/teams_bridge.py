@@ -2140,6 +2140,18 @@ async def _uploaded(page, names: list[str], seconds: float,
     return False
 
 
+#: What sits under a point, mid-drag: the element and its parents' ids/roles.
+#: Labels only — never message text.
+_UNDER_JS = """([x, y]) => {
+  let e = document.elementFromPoint(x, y); const out = [];
+  for (let i = 0; e && i < 6; i++, e = e.parentElement) {
+    out.push([e.tagName.toLowerCase(), e.getAttribute('data-tid') || '', e.getAttribute('role') || '',
+              (e.className && e.className.baseVal === undefined ? String(e.className) : '').split(' ')[0]]
+             .filter(Boolean).join('.'));
+  }
+  return out.join(' < ');
+}"""
+
 #: Where a trusted drop is aimed, in order: the editor, then its viewport.
 _DROP_AT = ('[data-tid="ckeditor"] [contenteditable="true"]', '[data-tid="compose-editor-viewport"]',
             '[data-tid="ckeditor"]')
@@ -2164,11 +2176,25 @@ async def _trusted_drop(page, files: list[str], names: list[str], before: list[i
             if not box:
                 continue
             x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
-            for kind in ("dragEnter", "dragOver", "drop"):
-                await cdp.send("Input.dispatchDragEvent", {"type": kind, "x": x, "y": y, "data": data})
+            # Paced like a hand: Teams raises its own drop layer on the way in,
+            # and that layer is what takes the drop (9 Dec: enter-over-drop in
+            # one instant was ignored).
+            await cdp.send("Input.dispatchDragEvent",
+                           {"type": "dragEnter", "x": x - 20, "y": y - 10, "data": data})
+            for i in range(6):
+                await asyncio.sleep(0.15)
+                await cdp.send("Input.dispatchDragEvent",
+                               {"type": "dragOver", "x": x - 20 + 4 * i, "y": y - 10 + 2 * i, "data": data})
+            await asyncio.sleep(0.3)
+            under = ""
+            with contextlib.suppress(Exception):
+                under = await page.evaluate(_UNDER_JS, [x, y])
+            await cdp.send("Input.dispatchDragEvent", {"type": "drop", "x": x, "y": y, "data": data})
             if await _uploaded(page, names, 8, before):
                 return f"trusted {sel}"
-    except Exception:                                          # noqa: BLE001
+            store.record_outcome("teams", "trusted_drop_ignored", detail=f"{sel} at {x:.0f},{y:.0f}: {under}"[:600])
+    except Exception as exc:                                   # noqa: BLE001
+        store.record_outcome("teams", "trusted_drop_failed", detail=str(exc)[:300])
         return ""
     finally:
         with contextlib.suppress(Exception):

@@ -5266,6 +5266,9 @@ async def _dispatch(conv: dict, user_text: str, sink, channel: str = "web",
         if channel == "web":
             await sink.send({"type": "done", "tools": []})
         return None
+    # What the front desk already did that the brain must know (9 Dec: the
+    # launcher opened the project, then the brain said it had not).
+    done_note = ""
     if frontdesk.enabled() and apps.enabled():
         # "close spotify", "close the youtube tab", "next song", "pause" — no
         # brain: a close that waits on a chat turn (and then asks for a yes) has
@@ -5302,7 +5305,10 @@ async def _dispatch(conv: dict, user_text: str, sink, channel: str = "web",
         ide = app_tasks.intellij_open_first(said)
         if ide:
             frontdesk.record("app_task", "intellij-open")
-            await sink.send({"type": "note", "text": await app_tasks.in_intellij(ide)})
+            opened = await app_tasks.in_intellij(ide)
+            await sink.send({"type": "note", "text": opened})
+            done_note = (f"\n\n(Already done by Asta, before this turn: {opened} Do not open "
+                         f"it again or say it is not open — answer the rest of his ask.)")
         # "open excel and add a column Status" — a task inside an app, said as
         # one instruction. Done, checked, and reported; not a window left open.
         inside = app_tasks.direct_ask(his_words(user_text))
@@ -5545,7 +5551,7 @@ async def _dispatch(conv: dict, user_text: str, sink, channel: str = "web",
 
     prev = _inflight.get(cid)
     if prev is None or prev.done():
-        return _start_turn(conv, user_text, sink, channel)
+        return _start_turn(conv, user_text + done_note, sink, channel)
 
     # Rules, not a brain's guess, whenever the front desk is on — the same as
     # every other path that binds a message to work. This one still asked a

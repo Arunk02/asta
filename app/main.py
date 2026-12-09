@@ -5244,8 +5244,19 @@ async def _dispatch(conv: dict, user_text: str, sink, channel: str = "web",
         # "close spotify", "close the youtube tab", "next song", "pause" — no
         # brain: a close that waits on a chat turn (and then asks for a yes) has
         # already failed at the thing he asked for (9 Dec).
-        from . import app_control
+        from . import app_control, bruno
         said = his_words(user_text)
+        if bruno.is_ask(said):
+            # "open bruno, get the token and trigger X in dev": bru runs it, the
+            # secrets never seen, only each request's status back (9 Dec).
+            frontdesk.record("bruno", "run")
+            line = await bruno.ask(said)
+            store.add_ui_message(cid, "user", user_text.strip(), {"channel": channel})
+            store.add_ui_message(cid, "assistant", line, {"via": "bruno", "channel": channel})
+            await sink.send({"type": "delta" if channel == "web" else "note", "text": line})
+            if channel == "web":
+                await sink.send({"type": "done", "tools": []})
+            return None
         closing = app_control.close_ask(said)
         media = None if closing else app_control.media_ask(said)
         if closing or media:

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+from pathlib import Path
 
 import pytest
 
@@ -168,6 +169,14 @@ def _no_machine_side_effects(monkeypatch):
                         lambda name: "" if name == "automatic teams replies" else section(name))
     monkeypatch.setattr(call_audio, "SWITCH_AUDIO", "/nonexistent/SwitchAudioSource")
     monkeypatch.setattr(voice, "BASE", "http://127.0.0.1:9")    # nothing listens on 9
+    # Bruno: never his collections, never a real request.
+    from app import bruno as _bruno
+    monkeypatch.setattr(_bruno, "PREFS", Path("/nonexistent/bruno-preferences.json"))
+
+    async def _no_bru(args, cwd):
+        raise AssertionError("a test reached the real bru")
+    monkeypatch.setattr(_bruno, "_bru", _no_bru)
+    monkeypatch.setattr(_bruno, "_secret", lambda key: "")
     # The third door, and the only one that reaches a PERSON: his phone. Five
     # tests once pushed real messages to him on every run of the suite (more
     # than two hundred in three days). The Teams channel is off in every test

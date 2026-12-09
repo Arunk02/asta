@@ -2140,11 +2140,50 @@ async def _uploaded(page, names: list[str], seconds: float,
     return False
 
 
+#: Where a trusted drop is aimed, in order: the editor, then its viewport.
+_DROP_AT = ('[data-tid="ckeditor"] [contenteditable="true"]', '[data-tid="compose-editor-viewport"]',
+            '[data-tid="ckeditor"]')
+
+
+async def _trusted_drop(page, files: list[str], names: list[str], before: list[int]) -> str:
+    """Drag the files in the way Finder does: Chrome's own input, so the events
+    are trusted and carry the real files from disk.
+
+    9 Dec: this Teams ignored every drop made by page script (untrusted events)
+    at every level of the composer, with no dialog, and its "Upload from this
+    device" opens no chooser Playwright can see."""
+    try:
+        cdp = await page.context.new_cdp_session(page)
+    except Exception:                                          # noqa: BLE001
+        return ""
+    data = {"items": [], "files": [str(Path(f).resolve()) for f in files], "dragOperationsMask": 1}
+    try:
+        for sel in _DROP_AT:
+            box = await page.locator(sel).first.bounding_box(timeout=2000) \
+                if await page.locator(sel).count() else None
+            if not box:
+                continue
+            x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+            for kind in ("dragEnter", "dragOver", "drop"):
+                await cdp.send("Input.dispatchDragEvent", {"type": kind, "x": x, "y": y, "data": data})
+            if await _uploaded(page, names, 8, before):
+                return f"trusted {sel}"
+    except Exception:                                          # noqa: BLE001
+        return ""
+    finally:
+        with contextlib.suppress(Exception):
+            await cdp.detach()
+    return ""
+
+
 async def _drop(page, files: list[str], before: list[int]) -> str:
     """Drop the files where Teams takes them. The place that worked, or ''."""
     import base64
     import mimetypes
     names = [Path(f).name for f in files]
+    trusted = await _trusted_drop(page, files, names, before)
+    if trusted:
+        return trusted
     items = [{"name": n, "type": mimetypes.guess_type(f)[0] or "",
               "b64": base64.b64encode(Path(f).read_bytes()).decode()} for n, f in zip(names, files)]
     for level in range(DROP_TARGETS):

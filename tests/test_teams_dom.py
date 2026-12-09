@@ -282,3 +282,28 @@ async def test_a_drop_lands_where_teams_listens_even_above_the_editor(browser, t
     where = await teams_bridge._drop(browser, [str(pdf)], before)
     assert where.startswith("div") and "plan-3.pdf" in await browser.inner_text("#tray")
     assert (await browser.inner_text("#tray")).count("plan-3.pdf") == 1, "dropped once, not at every level"
+
+
+async def test_a_trusted_drop_carries_the_real_file(browser, tmp_path):
+    """Teams ignores drops made by page script; Chrome's own input is trusted."""
+    pdf = tmp_path / "plan-4.pdf"
+    pdf.write_bytes(b"%PDF-1.4 example")
+    await browser.set_content("""
+<div data-tid="ckeditor"><div contenteditable="true" role="textbox" style="width:400px;height:80px"></div></div>
+<div id="tray"></div>
+<script>
+  const box = document.querySelector('[contenteditable]');
+  box.addEventListener('dragover', e => e.preventDefault());
+  box.addEventListener('drop', e => {
+    e.preventDefault();
+    if (!e.isTrusted) return;                   // what this Teams does
+    for (const f of e.dataTransfer.files) {
+      const d = document.createElement('div'); d.textContent = f.name + ' ' + f.size;
+      document.getElementById('tray').appendChild(d);
+    }
+  });
+</script>""")
+    before = await teams_bridge._counts(browser, ["plan-4.pdf"])
+    where = await teams_bridge._drop(browser, [str(pdf)], before)
+    assert where.startswith("trusted")
+    assert (await browser.inner_text("#tray")) == "plan-4.pdf 16"

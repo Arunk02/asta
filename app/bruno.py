@@ -237,10 +237,17 @@ def understand(text: str, cols: list[Path] | None = None):
     targets = [r for r in hits if not _TOKEN_NAME.search(r.name)] or hits
     token = None
     if _TOKEN_WORD.search(text):
-        token = next((r for r in hits if _TOKEN_NAME.search(r.name)), None) or \
-            next((r for r in reqs if _TOKEN_NAME.search(r.name)), None)
+        token = next((r for r in hits if _TOKEN_NAME.search(r.name)), None)
         if token is None:
-            return f"I found no token request in {col.name} — which request gets the token?"
+            # Not named: only a collection with ONE token request may pick it
+            # (9 Dec: his Telikos has five; the first in file order was taken).
+            tokens = [r for r in reqs if _TOKEN_NAME.search(r.name)]
+            if not tokens:
+                return f"I found no token request in {col.name} — which request gets the token?"
+            if len(tokens) > 1:
+                return (f"Which token request in {col.name}? "
+                        f"{', '.join(r.name for r in tokens)[:600]}.")
+            token = tokens[0]
     targets = [r for r in targets if r != token]
     if not targets:
         names = ", ".join(r.name for r in reqs if r != token)[:600]

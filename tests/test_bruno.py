@@ -137,3 +137,12 @@ def test_only_status_lines_are_kept():
     printed = ("Get Token (200 OK) - 6 ms\n token is abc\n"
                "\x1b[32mList Ports (404 Not Found) - 12 ms\x1b[0m\n")
     assert bruno.results(printed) == [("Get Token", 200, 6), ("List Ports", 404, 12)]
+
+
+def test_more_than_one_token_request_and_none_named_is_a_question(col):
+    (col / "Partner Token.bru").write_text(TOKEN.replace("Get Token", "Partner Token"))
+    got = bruno.understand("bruno get the token and trigger create booking in dev", [col])
+    assert isinstance(got, str) and got.startswith("Which token request in Example?")
+    assert "Get Token" in got and "Partner Token" in got
+    named = bruno.understand("bruno run partner token then create booking in dev", [col])
+    assert [r.name for r in named[1]] == ["Partner Token", "Create Booking"]

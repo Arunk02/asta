@@ -171,15 +171,22 @@ def ranked_mail(limit: int = 5) -> str:
 
 
 _IDEA_OPEN_FIRST = re.compile(
-    r"^\W*(?:can you\s+|could you\s+|please\s+)?open\s+(?P<open>(?:the\s+)?(?:project|repo|file)\s+"
-    r"[\w./:-]+(?:\s+(?:line|at)\s+\d+)?)\s+(?:in|on|with)\s+(?:intellij|idea)\b(?P<rest>.*)$", re.I)
+    r"^\W*(?:can you\s+|could you\s+|please\s+)?open\s+(?:the\s+)?(?:(?P<kind>project|repo|file)\s+)?"
+    r"(?P<name>[\w./:-]+(?:\s+(?:line|at)\s+\d+)?)\s+(?:in|on|with)\s+(?:intellij|idea)\b"
+    r"(?P<rest>.*)$", re.I)
 
 
 def intellij_open_first(text: str) -> str:
-    """The opening half of "open project X in intellij and explain Y" — '' when
-    the line is not that shape."""
+    """The opening half of "open [project] X in intellij and explain Y" — '' when
+    the line is not that shape. A bare name is a project, or a file when it has a
+    file's ending (9 Dec: "open telikos-email-service in intellij and explain…"
+    was missed for want of the word "project")."""
     m = _IDEA_OPEN_FIRST.match(" ".join((text or "").split()))
-    return m.group("open") if m and m.group("rest").strip() else ""
+    if not m or not m.group("rest").strip():
+        return ""
+    name = m.group("name")
+    kind = (m.group("kind") or ("file" if _IDEA_FILE.search(name) else "project")).lower()
+    return f"{kind} {name}"
 
 
 #: A Spotify link inside a script: spotify:<kind>:<22-character id>.

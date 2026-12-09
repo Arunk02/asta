@@ -242,6 +242,16 @@ def test_intellij_opens_first_then_explains():
     assert app_tasks.intellij_open_first("explain ExampleController") == ""
 
 
+@pytest.mark.parametrize("said,opens", [
+    ("open example-service in intellij and explain what the service does", "project example-service"),
+    ("open the example-service in idea and walk me through it", "project example-service"),
+    ("open ExampleController.java in intellij and explain it", "file ExampleController.java"),
+    ("open repo example-service in intellij and explain it", "repo example-service"),
+])
+def test_a_bare_name_still_opens_first(said, opens):
+    assert app_tasks.intellij_open_first(said) == opens
+
+
 def test_important_mail_is_what_asta_ranked(monkeypatch):
     now = time.time()
     with store._connect() as conn:

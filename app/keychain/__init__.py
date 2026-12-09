@@ -44,7 +44,7 @@ SECRETS = (
     "ASTA_GRAFANA_TOKEN_URL",
 )
 
-ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
+ENV_FILE = Path(__file__).resolve().parent.parent.parent / ".env"
 
 
 def enabled() -> bool:
@@ -175,6 +175,3 @@ def _main(argv: list[str]) -> int:
     print(__doc__)
     return 2
 
-
-if __name__ == "__main__":
-    raise SystemExit(_main(sys.argv[1:]))

@@ -75,3 +75,11 @@ def test_a_failed_store_leaves_the_value_in_env(monkeypatch, tmp_path):
 def test_every_server_only_secret_is_kept_in_the_keychain():
     from app import task_fence
     assert set(task_fence.SERVER_ONLY_SECRETS) - {"TELEGRAM_BOT_TOKEN"} <= set(keychain.SECRETS)
+
+
+def test_the_cli_runs_without_a_double_import_warning():
+    import subprocess
+    import sys
+    r = subprocess.run([sys.executable, "-W", "error::RuntimeWarning", "-m", "app.keychain", "nope"],
+                       capture_output=True, text=True, env={**os.environ, "ASTA_KEYCHAIN": "0"})
+    assert "RuntimeWarning" not in r.stderr

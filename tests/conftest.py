@@ -340,7 +340,17 @@ def _no_carried_over_speech():
 
 @pytest.fixture(autouse=True)
 def _no_live_brains(monkeypatch):
+    block_live_brains(monkeypatch)
+    yield
+
+
+def block_live_brains(monkeypatch) -> None:
     """No test may spend money or spawn a subprocess to reach a model.
+
+    A plain function as well as the autouse fixture: a module-scoped fixture
+    runs BEFORE every function-scoped guard, so it must call this itself. The
+    workworld bench did not, and with LM Studio up it spent 9 minutes on real
+    generations and wrote what they "learned" into the repo's skills/.
 
     `cheap_complete` escalates past the local model to an API key and then to a
     CLI subscription, which is the right behaviour in production and completely
@@ -373,7 +383,6 @@ def _no_live_brains(monkeypatch):
     # CPU, no failure. A test that reaches a live model is unbounded whether or
     # not anyone is billed for it.
     monkeypatch.setattr("app.memory.local_llm_model", lambda: None, raising=False)
-    yield
 
 
 # --- tests about THIS machine's install --------------------------------------

@@ -308,3 +308,15 @@ def test_a_file_to_his_asta_chat_reaches_the_browser_while_sends_are_held(monkey
         assert sent == []
     finally:
         steward.hold_sends(False)
+
+
+def test_a_stale_hold_on_his_asta_chat_never_wakes_the_watcher(monkeypatch):
+    """9 Dec: one of Asta's own cards was held at 11:44; the sweeps skip his chat,
+    so it was never released and was 'due' every second for six hours."""
+    import json
+    monkeypatch.setenv("ASTA_TEAMS_CHANNEL_CHAT", CHAT)
+    store.kv_set(chat_watch._HELD_KEY, json.dumps({
+        CHAT: {"since": 1.0, "why": "still writing", "first": 1.0, "msgs": []},
+        "Alex Example": {"since": 1.0, "why": "still writing", "first": 1.0, "msgs": []}}))
+    assert list(chat_watch._held_all()) == ["Alex Example"]
+    assert chat_watch._held_due(10_000.0) == ["Alex Example"]

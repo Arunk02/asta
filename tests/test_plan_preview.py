@@ -70,13 +70,17 @@ def test_at_the_laptop_the_plan_file_still_goes_with_its_card(phone):
     assert len(phone["documents"]) == 1 and "attached" in phone["messages"][-1]
 
 
-def test_when_the_phone_cannot_take_the_file_the_path_is_given(phone, monkeypatch):
+def test_when_the_phone_cannot_take_the_file_no_path_is_given(phone, monkeypatch):
+    """His words, 9 Dec: never a path — he is not at the Mac to open it. He is
+    told how to get the file instead."""
     async def down(path, caption=""):
         return False
     monkeypatch.setattr(notify, "phone_file", down)
     tid = _code()
     asyncio.run(tasks.announce_plan(tid, store.get_task(tid), LONG))
-    assert f"plan-{tid}.pdf" in phone["messages"][-1]
+    said = "\n".join(phone["messages"])
+    assert f"send the plan of #{tid}" in said
+    assert "/task-plans/" not in said and f"plan-{tid}.pdf" not in said
 
 
 def test_the_plan_reads_as_a_pdf_not_raw_markdown(phone):

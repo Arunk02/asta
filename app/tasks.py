@@ -3846,8 +3846,10 @@ async def _send_full_plan(task_id: int, t: dict, plan: str) -> str:
         sent = await notify.phone_file(str(path), f"Plan #{task_id} — {clip.clip(t.get('title', ''), 60)}")
     except Exception:                                        # noqa: BLE001
         sent = False
+    # Never a path: he reads this on his phone, away from the Mac (9 Dec).
     return (f"📎 The whole plan is attached as {path.name} ({len(plan.splitlines())} lines).\n"
-            if sent else f"⚠ The full plan is at {path}.\n")
+            if sent else f"⚠ The plan PDF did not attach — say “send the plan of "
+                         f"#{task_id}” and I'll send it.\n")
 
 
 def _card_text(plan: str, attached: str) -> str:

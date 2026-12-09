@@ -179,6 +179,21 @@ _FILE_VERB = re.compile(
     r"draft|write\s+(?:me|up)?)\b", re.I)
 
 
+#: A file that already exists, by name or kind: "send me the plan.md",
+#: "share the report", "send the plan of task 745".
+_EXISTING_FILE = re.compile(
+    r"(\b[\w.-]+\.(?:md|pdf|txt|log|json|ya?ml|csv|xlsx|docx|pptx|png|jpe?g|zip|html|java|py|sql)\b"
+    r"|\b(?:the|that|this|my)\s+(?:\w+\s+)?(?:file|plan|report|doc|document|attachment|log)s?\b)", re.I)
+_SEND_VERB = re.compile(r"\b(send|share|give|attach|forward|drop|post)\b", re.I)
+
+
+def asked_to_send_a_file(text: str) -> bool:
+    """Did he ask to be handed a file that already exists? (9 Dec: "send me the
+    plan.md" was answered with its path, and he is not at the Mac.)"""
+    text = text or ""
+    return bool(_SEND_VERB.search(text) and _EXISTING_FILE.search(text))
+
+
 def asked_for_a_file(text: str) -> bool:
     """Did he ask to be handed a file? Both halves must be there, so "the pdf
     parser is broken" is not mistaken for "give me a pdf"."""

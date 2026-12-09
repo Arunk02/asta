@@ -2539,6 +2539,8 @@ async def make_file(kind: str, name: str, rows: list | None = None, title: str =
 
     Use it whenever he asks for data "in Excel", a sheet, a table, a report, a
     deck, slides or a PDF. Do not paste a table into chat and call it a file."""
+    from pathlib import Path
+
     from . import files
     try:
         made = files.make(kind, name, rows=rows, title=title, text=text)
@@ -2548,7 +2550,67 @@ async def make_file(kind: str, name: str, rows: list | None = None, title: str =
         return f"Written: {made.line()}"
     out = await files.deliver(made)
     return (f"Sent to his phone: {made.line()}" if out["sent"]
-            else f"Written (his phone would not take it): {made.line()}")
+            else f"Made {Path(made.path).name}, but Teams would not take it (tried twice) — "
+                 f"he was told; say send_file with path={made.path} to retry.")
+
+
+#: Seconds before the one retry of a file Teams did not take.
+SEND_FILE_RETRY_SECONDS = 20
+
+
+async def send_file(path: str = "", task: int = 0, caption: str = "") -> str:
+    """Hand Arun a file that ALREADY EXISTS: attached in his Asta chat on Teams.
+
+    path: the file on his Mac — a plan, a report, an export, a doc he names.
+    task: instead of a path, a background task's number — its whole plan is sent.
+    caption: one short line shown with the file.
+
+    Use it whenever he asks you to send, share or give him a file that exists
+    ("send me the plan.md", "share that report"). NEVER answer with the file's
+    path instead: he is not at the Mac to go and open it. To make a NEW file from
+    data, use make_file. Only to HIM — a file for someone else goes with
+    teams_send_message after his yes."""
+    import asyncio
+    from pathlib import Path
+
+    from . import attachments, notify
+    if task:
+        t = store.get_task(int(task))
+        if not t:
+            return f"Not sent — there is no task #{int(task)}."
+        got = _plan_file(int(task))
+        if got is None:
+            return f"Not sent — task #{int(task)} has no plan yet."
+        path = str(got)
+        caption = caption or f"Plan #{int(task)} — {(t.get('title') or '')[:60]}"
+    try:
+        files = attachments.check([path])
+    except attachments.Refused as exc:
+        return f"Not sent — {exc}."
+    if not files:
+        return "Not sent — which file? Name it or the task."
+    name = Path(files[0]).name
+    for attempt in (1, 2):
+        if await notify.phone_file(files[0], caption or name):
+            return f"📎 Sent {name} to your Asta chat."
+        if attempt == 1:
+            await asyncio.sleep(SEND_FILE_RETRY_SECONDS)
+    return (f"Not sent — Teams did not take {name}, twice. Say \"send it again\" "
+            f"and I'll retry.")
+
+
+def _plan_file(task_id: int):
+    """A task's whole plan as he reads it: the newest drawn PDF of its plan, else
+    its newest plan Markdown (his words, 25 Nov: the diagrammatic PDF). The plan
+    files live in data/task-plans/<id>/<revision>/."""
+    folder = store.DB_PATH.parent / "task-plans" / str(int(task_id))
+    if not folder.is_dir():
+        return None
+    for pattern in ("*.pdf", "*.md"):
+        found = sorted(folder.rglob(pattern), key=lambda p: p.stat().st_mtime, reverse=True)
+        if found:
+            return found[0]
+    return None
 
 
 async def use_app(recipe: str, args: dict | None = None) -> str:

@@ -18,7 +18,7 @@ MAX_BYTES = 25 * 1024 * 1024
 _SECRET_NAME = re.compile(
     r"(^\.env($|\.)|\.env$|\.pem$|\.key$|\.p12$|\.pfx$|\.jks$|\.keystore$|\.truststore$|"
     r"^id_(rsa|dsa|ecdsa|ed25519)|\.kdbx$|jaas|secret|credential|password|token|"
-    r"\.npmrc$|\.netrc$|\.pgpass$|kubeconfig|vault)", re.I)
+    r"\.npmrc$|\.netrc$|\.pgpass$|kubeconfig|vault|helm|^values[\w.-]*\.ya?ml$)", re.I)
 
 
 #: Hidden folders that hold his work, not config: task worktrees live here.

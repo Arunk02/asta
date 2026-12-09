@@ -170,6 +170,12 @@ def held_for(person: str) -> bool:
     not: the hold was said after it."""
     if not sends_held():
         return False
+    from . import chat_watch
+    if chat_watch._is_his_channel(person):
+        # His own chat with Asta is him, not a colleague. The hold is about
+        # Asta speaking to others; held here, every file to his phone (plan
+        # PDFs — a webhook cannot carry a file) was refused (9 Dec).
+        return False
     from . import store
     import time
     since, now = held_since(), time.time()

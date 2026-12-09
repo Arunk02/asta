@@ -93,10 +93,67 @@ def test_finder_is_never_quit_from_chat(mac):
 
 # --- media ----------------------------------------------------------------------
 
-def test_nothing_is_media_until_something_was_put_on(mac):
+def test_a_bare_word_is_media_only_after_something_was_put_on(mac):
     store.kv_set(app_control._MEDIA_KEY, "null")
-    assert app_control.media_ask("next song") is None
     assert app_control.media_ask("pause") is None
+    assert app_control.media_ask("next") is None
+    assert app_control.media_ask("skip") is None
+
+
+def test_a_line_naming_the_music_is_media_even_with_nothing_remembered(mac):
+    store.kv_set(app_control._MEDIA_KEY, "null")
+    assert app_control.media_ask("next song") == ("next", "")
+    assert app_control.media_ask("pause the music") == ("pause", "")
+    assert app_control.media_ask("please resume the music") == ("resume", "")
+    assert app_control.media_ask("what is the next song in the release") is None
+
+
+def test_next_song_with_nothing_remembered_steers_an_open_spotify(mac):
+    sent, replies, _ = mac
+    store.kv_set(app_control._MEDIA_KEY, "null")
+    replies["next track"] = "playing | Example Song — Example Artist"
+    out = asyncio.run(app_control.media_it("next"))
+    assert out == "⏭ Now playing on Spotify: Example Song — Example Artist."
+
+
+def test_next_song_with_nothing_open_says_so(mac):
+    sent, replies, running = mac
+    store.kv_set(app_control._MEDIA_KEY, "null")
+    running.discard("com.example.spotify")
+    assert asyncio.run(app_control.media_it("next")) == "Nothing is playing — tell me what to put on."
+    assert not any("next track" in s for s in sent)
+
+
+def test_an_app_that_is_slow_to_start_is_waited_for(monkeypatch):
+    from app import app_tasks
+    answers = iter([False, False, True])
+    calls = []
+
+    async def ans(app):
+        calls.append(app)
+        return next(answers)
+
+    async def no_sleep(s):
+        return None
+    monkeypatch.setattr(app_tasks, "_answers", ans)
+    monkeypatch.setattr(app_tasks.asyncio, "sleep", no_sleep)
+    assert asyncio.run(app_tasks.awake("Spotify")) == ""
+    assert calls == ["Spotify"] * 3
+
+
+def test_an_app_that_never_answers_is_said_plainly(monkeypatch):
+    from app import app_tasks
+
+    async def ans(app):
+        return False
+
+    async def no_sleep(s):
+        return None
+    monkeypatch.setattr(app_tasks, "_answers", ans)
+    monkeypatch.setattr(app_tasks.asyncio, "sleep", no_sleep)
+    monkeypatch.setattr(app_tasks, "WAKE_SECONDS", 0)
+    out = asyncio.run(app_tasks.awake("Spotify"))
+    assert out.startswith("Not done — Spotify is open but not answering")
 
 
 @pytest.mark.parametrize("said,verb", [
@@ -198,3 +255,25 @@ def test_important_mail_is_what_asta_ranked(monkeypatch):
     ranked = app_tasks.ranked_mail()
     assert ranked.splitlines() == ["- Prod incident on example-service (from Alex Example)",
                                    "- Review asked for example PR (from Alex Example)"]
+
+
+def test_spotify_previous_goes_to_the_song_before_not_the_start_of_this_one(mac):
+    sent, replies, _ = mac
+    replies["previous track"] = "playing | Earlier Song — Example Artist"
+    app_control.remember("spotify", "tamil songs")
+    out = asyncio.run(app_control.media_it("previous"))
+    assert out == "⏮ Now playing on Spotify: Earlier Song — Example Artist."
+    script = next(s for s in sent if "previous track" in s)
+    assert script.index("set player position to 0") < script.index("previous track")
+
+
+@pytest.mark.parametrize("code,out,awake", [
+    (0, "1.3.5", True),
+    (1, "execution error: Example got an error: Can’t get version. (-1728)", True),
+    (1, "execution error: Spotify got an error: AppleEvent timed out. (-1712)", False),
+    (1, "execution error: Spotify got an error: Connection is invalid. (-609)", False),
+    (124, "timed out", False),
+])
+def test_any_reply_means_the_app_is_awake(code, out, awake):
+    from app import app_tasks
+    assert app_tasks.answered(code, out) is awake

@@ -28,6 +28,7 @@ import asyncio
 import json
 import os
 import re
+import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -272,6 +273,43 @@ def _permission_hint(out: str, app: str) -> str:
     return ""
 
 
+async def _answers(app: str) -> bool:
+    """The app answers (opening it first, if closed). Its own seam. Any reply —
+    even "I don't understand that" — is an answer; only a time-out or "not
+    running" (-1712, -609, -600, -903) means it is still starting."""
+    code, out = await osascript(f'with timeout of 8 seconds\ntell application "{app}" '
+                                f'to get version\nend timeout', timeout=12)
+    return answered(code, out)
+
+
+def answered(code: int, out: str) -> bool:
+    if code == 0:
+        return True
+    return code != 124 and not re.search(r"\((?:-1712|-609|-600|-903)\)", out or "")
+
+
+#: How long an app that is starting (or updating itself) gets to answer.
+WAKE_SECONDS = 150
+
+
+async def awake(app: str) -> str:
+    """Start the app if it is closed and wait until it answers. "" when it does;
+    otherwise the line for him.
+
+    9 Dec: Spotify, reopened right after a close, took ~100 s to answer while it
+    applied an update; every script hit its 25-60 s limit and Asta gave up with
+    "timed out" twice. A tell to a closed app opens it, so asking its version
+    both starts it and says when it is ready."""
+    deadline = time.monotonic() + WAKE_SECONDS
+    while True:
+        if await _answers(app):
+            return ""
+        if time.monotonic() >= deadline:
+            return (f"Not done — {app} is open but not answering (it may be updating "
+                    f"itself or stuck). Give it a minute and ask again.")
+        await asyncio.sleep(3)
+
+
 async def do(app_name: str, goal: str, *, context: str = "", confirmed: bool = False) -> str:
     """Carry out `goal` inside the app. One line for him, always honest."""
     from . import apps
@@ -300,10 +338,17 @@ async def do(app_name: str, goal: str, *, context: str = "", confirmed: bool = F
                           dictionary=words)
     if _APP_HINTS.get(app.lower()):
         brief += "\n\n" + _APP_HINTS[app.lower()]
+    # Wake the app while the plan is written: a closed app opens in the meantime.
+    waking = asyncio.create_task(awake(app))
     try:
         plan = await _ask_model(brief)
     except Exception as exc:                                   # noqa: BLE001
+        waking.cancel()
         return f"Not done — I couldn't work out how to do that in {app}: {exc}"
+    asleep = await waking
+    if asleep:
+        _record(app, goal, plan, "failed", asleep)
+        return asleep
     if (plan.get("question") or "").strip() and not (plan.get("script") or "").strip():
         return f"Before I do it in {app}: {plan['question'].strip()}"
     for attempt in (1, 2):

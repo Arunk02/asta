@@ -269,3 +269,42 @@ def test_unread_comes_from_the_rail_without_opening_anything(monkeypatch):
     assert teams_channel.unread_for_him(CHAT) is False
     monkeypatch.setattr(chat_watch, "rail_alive", lambda now=None: False)
     assert teams_channel.unread_for_him(CHAT) is None
+
+
+# --- "hold all sends" is about colleagues, never his own Asta chat (9 Dec) ------
+
+def test_the_send_hold_never_blocks_his_own_asta_chat(monkeypatch):
+    from app import steward
+    monkeypatch.setenv("ASTA_TEAMS_CHANNEL_CHAT", CHAT)
+    steward.hold_sends(True)
+    try:
+        assert not steward.held_for(CHAT), "a plan PDF to his own chat must go"
+        assert steward.held_for("Alex Example"), "a colleague stays held"
+    finally:
+        steward.hold_sends(False)
+
+
+def test_a_file_to_his_asta_chat_reaches_the_browser_while_sends_are_held(monkeypatch, tmp_path):
+    from app import steward
+    monkeypatch.setenv("ASTA_TEAMS_CHANNEL_CHAT", CHAT)
+    monkeypatch.setattr(teams_channel, "enabled", lambda: True)
+    pdf = tmp_path / "plan-1.pdf"
+    pdf.write_bytes(b"%PDF-1.4 test")
+    monkeypatch.setattr("app.attachments.check", lambda paths: [str(pdf)])
+    sent: list[tuple] = []
+
+    async def send_message(chat, text, allow_group=False, files=None):
+        sent.append((chat, files))
+        return chat
+
+    monkeypatch.setattr(teams_bridge, "send_message", send_message)
+    steward.hold_sends(True)
+    try:
+        assert asyncio.run(teams_channel.send_file(str(pdf), "Plan #1 — test"))
+        assert sent == [(CHAT, [str(pdf)])]
+        sent.clear()
+        with pytest.raises(PermissionError):
+            asyncio.run(teams_bridge.send_automatic("Alex Example", "hi", files=[str(pdf)]))
+        assert sent == []
+    finally:
+        steward.hold_sends(False)

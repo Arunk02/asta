@@ -1959,14 +1959,30 @@ async def send_automatic(chat: str, text: str, files: list[str] | None = None,
         _automatic_send.reset(token)
 
 
-def _automatic_receipt(chat: str, text: str, raw: list[dict], started_at: float) -> bool:
+def _automatic_receipt(chat: str, text: str, raw: list[dict], started_at: float,
+                       files: list[str] | None = None) -> bool:
+    """Mark the message Asta just sent as Asta's, so it is never read back as his.
+
+    A message with a file reads as the caption AND the file card (9 Dec: the
+    plan PDF's caption came back as a command from him), so with files the
+    caption — or, with none, a file name — only has to be IN the message."""
     from .chat_watch import is_from_him
     normalized = " ".join(text.split())
+
+    def ours(m: dict) -> bool:
+        said = " ".join((m.get("text") or "").split())
+        if said == normalized:
+            return True
+        if not files:
+            return False
+        return (bool(normalized) and normalized in said) or \
+            (not normalized and any(f in said for f in files))
+
     match = next((m for m in reversed(raw)
                   if (_to_epoch(m.get("iso", "")) or 0) >= started_at - 2
                   and (is_from_him(m.get("sender", ""))
                        or m.get("sender", "").lower() == "me")
-                  and " ".join((m.get("text") or "").split()) == normalized), None)
+                  and ours(m)), None)
     if not match:
         return False
     store.record_automatic_teams_message(_msg_key(chat, match), chat)
@@ -2248,7 +2264,8 @@ async def send_message(chat: str, text: str, allow_group: bool = False,
         if _automatic_send.get() == chat:
             try:
                 raw = await page.evaluate(_MESSAGE_JS, 6)
-                if not _automatic_receipt(chat, text, raw, started_at):
+                if not _automatic_receipt(chat, text, raw, started_at,
+                                          files=[Path(f).name for f in (files or [])]):
                     store.record_outcome("teams", "receipt missing", subject=chat[:80],
                                          detail="automatic send landed but has no timed message identity")
             except Exception as exc:

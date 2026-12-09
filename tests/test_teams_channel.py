@@ -320,3 +320,24 @@ def test_a_stale_hold_on_his_asta_chat_never_wakes_the_watcher(monkeypatch):
         "Alex Example": {"since": 1.0, "why": "still writing", "first": 1.0, "msgs": []}}))
     assert list(chat_watch._held_all()) == ["Alex Example"]
     assert chat_watch._held_due(10_000.0) == ["Alex Example"]
+
+
+# --- a file Asta posted is never read back as his command (9 Dec) ---------------
+
+def test_a_caption_with_a_file_card_is_marked_as_asta_s():
+    raw = [{"sender": "Me", "iso": "2026-01-01T10:00:05Z",
+            "text": "Plan #12 — example change plan-12.pdf PDF"}]
+    started = teams_bridge._to_epoch("2026-01-01T10:00:04Z")
+    assert not teams_bridge._automatic_receipt("Asta channel", "Plan #12 — example change", raw, started)
+    assert teams_bridge._automatic_receipt("Asta channel", "Plan #12 — example change", raw, started,
+                                           files=["plan-12.pdf"])
+
+
+def test_a_message_carrying_a_file_asta_posted_is_not_a_command(monkeypatch):
+    monkeypatch.setenv("ASTA_TEAMS_CHANNEL_CHAT", CHAT)
+    monkeypatch.setattr(chat_watch, "written_by_him", lambda r, chat: True)
+    teams_channel._note_posted_file("plan-12.pdf")
+    rows = [_row("a", 300, "Plan #12 — example change plan-12.pdf"),
+            _row("b", 301, "status?")]
+    got = teams_channel.new_commands(rows, CHAT, seen=200)
+    assert [r["text"] for r in got] == ["status?"]

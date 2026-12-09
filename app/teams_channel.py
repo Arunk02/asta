@@ -103,17 +103,27 @@ def status() -> dict:
 
 
 def card(text: str) -> dict:
-    """The body the Workflows webhook template expects: one Adaptive Card."""
+    """The body the Workflows webhook template expects: one Adaptive Card — and,
+    beside it, the same words as plain `text` and as `html`.
+
+    A card always shows as "sent a card" in his notifications (9 Dec; Teams
+    gives a card no preview, whatever the payload says). A workflow whose last
+    step is "Post message in a chat or channel" with Message =
+    triggerBody()?['html'] posts plain words, which do show. The template's
+    card step ignores the extra fields, so either workflow works."""
+    import html as _html
+    words = phone_format.for_card(text)[:MAX_CHARS]
     return {
         "type": "message",
+        "text": words,
+        "html": _html.escape(words).replace("\n", "<br>"),
         "attachments": [{
             "contentType": "application/vnd.microsoft.card.adaptive",
             "content": {
                 "type": "AdaptiveCard",
                 "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
                 "version": "1.4",
-                "body": [{"type": "TextBlock", "text": phone_format.for_card(text)[:MAX_CHARS],
-                          "wrap": True}],
+                "body": [{"type": "TextBlock", "text": words, "wrap": True}],
             },
         }],
     }

@@ -341,3 +341,12 @@ def test_a_message_carrying_a_file_asta_posted_is_not_a_command(monkeypatch):
             _row("b", 301, "status?")]
     got = teams_channel.new_commands(rows, CHAT, seen=200)
     assert [r["text"] for r in got] == ["status?"]
+
+
+def test_the_words_ride_beside_the_card_for_a_message_workflow(on, http):
+    assert asyncio.run(teams_channel.send("Build is green\nPR <b>12</b> & more")) is True
+    (_, body), = http.posts
+    assert body["attachments"][0]["content"]["body"][0]["text"] == body["text"]
+    assert "Build is green" in body["text"]
+    assert body["html"].startswith("Build is green<br>")
+    assert "&lt;b&gt;" in body["html"] and "&amp;" in body["html"]

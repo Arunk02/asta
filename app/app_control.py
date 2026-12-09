@@ -146,7 +146,11 @@ async def close_it(what: str) -> str:
     if await _running(what) is False:
         return f"{what} wasn't open."
     try:
-        await apps._osascript(f'tell application "{_q(what)}" to quit', [])
+        # Not waiting for the answer: an app with unsaved work holds the quit
+        # open on its save prompt (9 Dec: Numbers, reported as "may be showing
+        # a permission dialog" after 25 s). Whether it went is checked below.
+        await apps._osascript(f'ignoring application responses\n'
+                              f'tell application "{_q(what)}" to quit\nend ignoring', [])
     except apps.AppError as exc:
         return f"⚠️ {what} did not close — {exc}"
     for _ in range(20):
@@ -157,8 +161,8 @@ async def close_it(what: str) -> str:
         await asyncio.sleep(0.5)
     if await _running(what) is None:
         return f"🛑 Asked {what} to quit (I can't see the process list to confirm)."
-    return (f"⚠️ {what} is still open — it is probably asking you to save something. "
-            f"Nothing was discarded.")
+    return (f"⚠️ {what} is still open — it is asking you whether to save your changes. "
+            f"Answer it there; I never discard work.")
 
 
 async def close_youtube_tab() -> str:

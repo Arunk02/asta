@@ -68,7 +68,7 @@ def test_closing_quits_and_checks_it_is_gone(mac):
     replies["to quit"] = ""
     out = asyncio.run(app_control.close_it("Calculator"))
     assert out == "🛑 Calculator is closed."
-    assert sent == ['tell application "Calculator" to quit']
+    assert sent == ['ignoring application responses\ntell application "Calculator" to quit\nend ignoring']
 
 
 def test_an_app_that_will_not_quit_is_reported_not_forced(mac, monkeypatch):
@@ -79,7 +79,7 @@ def test_an_app_that_will_not_quit_is_reported_not_forced(mac, monkeypatch):
 
     monkeypatch.setattr(app_control, "_running", still)
     out = asyncio.run(app_control.close_it("Calculator"))
-    assert "still open" in out and "Nothing was discarded" in out
+    assert "still open" in out and "asking you whether to save" in out and "never discard" in out
 
 
 def test_closing_something_not_running_says_so(mac):

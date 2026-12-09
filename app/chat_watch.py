@@ -1464,10 +1464,15 @@ _HELD_KEY = "chatwatch_held"
 
 
 def _held_all() -> dict:
+    """Conversations waiting for the rest of an ask. Never his own Asta chat:
+    the sweeps skip it, so an entry for it was never released — and, always due,
+    it woke the watcher every second (9 Dec: 16,213 empty reads in six hours,
+    from one of Asta's own cards held at 11:44)."""
     try:
-        return json.loads(store.kv_get(_HELD_KEY) or "{}")
+        allh = json.loads(store.kv_get(_HELD_KEY) or "{}")
     except (ValueError, TypeError):
         return {}
+    return {c: h for c, h in allh.items() if not _is_his_channel(c)}
 
 
 # --- messages read but not yet dealt with -------------------------------------------

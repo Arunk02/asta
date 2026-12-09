@@ -1983,6 +1983,25 @@ _UPLOAD_FROM_DEVICE = ('[role="menuitem"]:has-text("Upload from this device")',
                        'button:has-text("Upload from this device")')
 
 
+#: The attach-related controls on screen right now: buttons whose label, title or
+#: data-tid mentions attaching, files or uploads, and every visible menu item.
+#: Labels only — never message text.
+_ATTACH_SEEN_JS = """
+() => {
+  const want = /attach|file|upload|device|onedrive|computer|insert|actions|more/i;
+  const label = e => [e.getAttribute('data-tid'), e.getAttribute('aria-label'),
+                      e.getAttribute('title')].filter(Boolean).join(' / ').slice(0, 80);
+  const visible = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const buttons = Array.from(document.querySelectorAll('button')).filter(visible)
+    .map(label).filter(t => want.test(t));
+  const items = Array.from(document.querySelectorAll('[role="menuitem"], [role="menuitemradio"], [role="option"]'))
+    .filter(visible).map(e => ((e.innerText || '').trim().split('\\n')[0] || label(e)).slice(0, 60));
+  return 'buttons: ' + [...new Set(buttons)].slice(0, 12).join(' | ') +
+         ' ;; menu: ' + [...new Set(items)].slice(0, 12).join(' | ');
+}
+"""
+
+
 async def _attach(page, files: list[str]) -> None:
     """Put the files in the composer and wait until Teams has uploaded them.
 
@@ -2004,10 +2023,16 @@ async def _attach(page, files: list[str]) -> None:
     except Exception as exc:                                   # noqa: BLE001
         why = exc
     if not chosen:
+        seen = ""
+        with contextlib.suppress(Exception):
+            seen = await page.evaluate(_ATTACH_SEEN_JS)
         with contextlib.suppress(Exception):
             await page.keyboard.press("Escape")
         inp = await page.query_selector('input[type="file"]')
         if not inp:
+            # What Teams offered instead, so the next selector is read off the
+            # page rather than guessed (9 Dec: the chooser stopped opening).
+            store.record_outcome("teams", "attach_failed", detail=f"saw: {seen}"[:600])
             raise RuntimeError(f"could not attach {', '.join(names)} — {why}. Nothing was sent.")
         await inp.set_input_files(files)
     deadline = time.time() + 90

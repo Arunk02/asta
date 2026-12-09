@@ -206,3 +206,46 @@ async def test_a_failed_attach_reports_the_menu_first(browser):
     seen = await browser.evaluate(teams_bridge._ATTACH_SEEN_JS)
     assert seen.startswith("menu: ")
     assert "Upload from device" in seen and "More options" in seen
+
+
+_COMPOSER = """
+<div data-tid="ckeditor"><div contenteditable="true" role="textbox" id="box"></div></div>
+<div id="tray"></div>
+<button id="pick">Upload from this device</button>
+<script>
+  document.getElementById('box').addEventListener('drop', e => {
+    e.preventDefault();
+    for (const f of e.dataTransfer.files) {
+      const d = document.createElement('div'); d.textContent = f.name + ' ' + f.size;
+      document.getElementById('tray').appendChild(d);
+    }
+  });
+  document.getElementById('pick').addEventListener('click', async () => {
+    const [h] = await window.showOpenFilePicker();
+    const f = await h.getFile();
+    const d = document.createElement('div'); d.textContent = 'picked ' + f.name;
+    document.getElementById('tray').appendChild(d);
+  });
+</script>
+"""
+
+
+async def test_a_file_dropped_on_the_composer_arrives_whole(browser, tmp_path):
+    pdf = tmp_path / "plan-1.pdf"
+    pdf.write_bytes(b"%PDF-1.4 example")
+    await browser.set_content(_COMPOSER)
+    assert await teams_bridge._drop(browser, [str(pdf)])
+    assert await teams_bridge._uploaded(browser, ["plan-1.pdf"], 3)
+    assert "plan-1.pdf 16" in await browser.inner_text("#tray")
+
+
+async def test_the_new_picker_is_answered_through_a_chooser_playwright_sees(browser, tmp_path):
+    pdf = tmp_path / "plan-2.pdf"
+    pdf.write_bytes(b"%PDF-1.4 example")
+    await browser.set_content(_COMPOSER)
+    await browser.evaluate(teams_bridge._PICKER_SHIM_JS)
+    async with browser.expect_file_chooser(timeout=3000) as fc:
+        await browser.click("#pick")
+    await (await fc.value).set_files([str(pdf)])
+    await browser.wait_for_function("document.getElementById('tray').innerText.includes('picked plan-2.pdf')",
+                                    timeout=3000)

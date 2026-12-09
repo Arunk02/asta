@@ -2010,12 +2010,92 @@ _ATTACH_SEEN_JS = """
 """
 
 
+#: Drop files onto the composer, as dragging them in from Finder does. No picker
+#: is involved, so it works whatever picker Teams uses (9 Dec: its "Upload from
+#: this device" opened no chooser Playwright could see).
+_DROP_JS = """
+async (items) => {
+  const box = document.querySelector('[data-tid="ckeditor"] [contenteditable="true"]')
+           || document.querySelector('[contenteditable="true"][role="textbox"]')
+           || document.querySelector('[contenteditable="true"]');
+  if (!box) return false;
+  const dt = new DataTransfer();
+  for (const it of items) {
+    const bin = Uint8Array.from(atob(it.b64), c => c.charCodeAt(0));
+    dt.items.add(new File([bin], it.name, {type: it.type || 'application/octet-stream'}));
+  }
+  for (const type of ['dragenter', 'dragover', 'drop']) {
+    box.dispatchEvent(new DragEvent(type, {bubbles: true, cancelable: true, dataTransfer: dt}));
+  }
+  return true;
+}
+"""
+
+#: Teams' upload may call the File System Access picker, which Playwright cannot
+#: see. Swapped, for this page, for a plain file input — whose chooser it can.
+_PICKER_SHIM_JS = """
+() => {
+  if (window.__astaPickerShim) return;
+  window.__astaPickerShim = true;
+  window.showOpenFilePicker = async (opts) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = !!(opts && opts.multiple);
+    input.style.display = 'none';
+    document.body.appendChild(input);
+    const picked = new Promise(r => input.addEventListener('change', r, {once: true}));
+    input.click();
+    await picked;
+    const out = Array.from(input.files).map(f => ({kind: 'file', name: f.name,
+      getFile: async () => f, queryPermission: async () => 'granted',
+      requestPermission: async () => 'granted'}));
+    input.remove();
+    return out;
+  };
+}
+"""
+
+
+async def _uploaded(page, names: list[str], seconds: float) -> bool:
+    """Every file named in the composer, nothing still uploading."""
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        state = await page.evaluate(
+            """(names) => {
+                const t = document.body.innerText || '';
+                const busy = document.querySelector('[role="progressbar"]');
+                return {all: names.every(n => t.includes(n)), busy: !!busy};
+            }""", names)
+        if state["all"] and not state["busy"]:
+            return True
+        await asyncio.sleep(1.0)
+    return False
+
+
+async def _drop(page, files: list[str]) -> bool:
+    import base64
+    import mimetypes
+    items = [{"name": Path(f).name, "type": mimetypes.guess_type(f)[0] or "",
+              "b64": base64.b64encode(Path(f).read_bytes()).decode()} for f in files]
+    try:
+        return bool(await page.evaluate(_DROP_JS, items))
+    except Exception:                                          # noqa: BLE001
+        return False
+
+
 async def _attach(page, files: list[str]) -> None:
     """Put the files in the composer and wait until Teams has uploaded them.
 
     Raises before anything is sent: a message that goes without the file it
     talks about is worse than one held back."""
     names = [Path(f).name for f in files]
+    # Dropping first: no picker to miss. A drop Teams ignores leaves nothing in
+    # the box, and the attach menu below is tried as before.
+    if await _drop(page, files) and await _uploaded(page, names, 20):
+        store.record_outcome("teams", "attached", detail=f"dropped {len(names)} file(s)")
+        return
+    with contextlib.suppress(Exception):
+        await page.evaluate(_PICKER_SHIM_JS)
     chosen = False
     try:
         async with page.expect_file_chooser(timeout=8000) as fc:
@@ -2043,17 +2123,9 @@ async def _attach(page, files: list[str]) -> None:
             store.record_outcome("teams", "attach_failed", detail=f"saw: {seen}"[:1500])
             raise RuntimeError(f"could not attach {', '.join(names)} — {why}. Nothing was sent.")
         await inp.set_input_files(files)
-    deadline = time.time() + 90
-    while time.time() < deadline:
-        state = await page.evaluate(
-            """(names) => {
-                const t = document.body.innerText || '';
-                const busy = document.querySelector('[role="progressbar"]');
-                return {all: names.every(n => t.includes(n)), busy: !!busy};
-            }""", names)
-        if state["all"] and not state["busy"]:
-            return
-        await asyncio.sleep(1.0)
+    if await _uploaded(page, names, 90):
+        store.record_outcome("teams", "attached", detail=f"chose {len(names)} file(s)")
+        return
     raise RuntimeError(f"{', '.join(names)} did not finish uploading in 90 s — nothing was sent")
 
 

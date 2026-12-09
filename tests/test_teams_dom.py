@@ -234,8 +234,9 @@ async def test_a_file_dropped_on_the_composer_arrives_whole(browser, tmp_path):
     pdf = tmp_path / "plan-1.pdf"
     pdf.write_bytes(b"%PDF-1.4 example")
     await browser.set_content(_COMPOSER)
-    assert await teams_bridge._drop(browser, [str(pdf)])
-    assert await teams_bridge._uploaded(browser, ["plan-1.pdf"], 3)
+    before = await teams_bridge._counts(browser, ["plan-1.pdf"])
+    assert await teams_bridge._drop(browser, [str(pdf)], before)
+    assert await teams_bridge._uploaded(browser, ["plan-1.pdf"], 3, before)
     assert "plan-1.pdf 16" in await browser.inner_text("#tray")
 
 
@@ -249,3 +250,35 @@ async def test_the_new_picker_is_answered_through_a_chooser_playwright_sees(brow
     await (await fc.value).set_files([str(pdf)])
     await browser.wait_for_function("document.getElementById('tray').innerText.includes('picked plan-2.pdf')",
                                     timeout=3000)
+
+
+async def test_a_name_already_in_the_chat_is_not_proof_of_an_upload(browser, tmp_path):
+    """9 Dec: the same file sent earlier passed the old check at once and the
+    message went with no file."""
+    await browser.set_content('<div>earlier: report-9.pdf</div>' + _COMPOSER.replace(
+        "e.preventDefault();", "e.preventDefault(); return;"))
+    before = await teams_bridge._counts(browser, ["report-9.pdf"])
+    assert before == [1]
+    assert not await teams_bridge._uploaded(browser, ["report-9.pdf"], 1.5, before)
+
+
+async def test_a_drop_lands_where_teams_listens_even_above_the_editor(browser, tmp_path):
+    pdf = tmp_path / "plan-3.pdf"
+    pdf.write_bytes(b"%PDF-1.4 example")
+    await browser.set_content("""
+<div id="pane"><div><div data-tid="ckeditor"><div contenteditable="true" role="textbox"></div></div></div></div>
+<div id="tray"></div>
+<script>
+  document.getElementById('pane').addEventListener('drop', e => {
+    if (e.target.id !== 'pane') return;        // only a drop ON the pane counts
+    e.preventDefault();
+    for (const f of e.dataTransfer.files) {
+      const d = document.createElement('div'); d.textContent = f.name;
+      document.getElementById('tray').appendChild(d);
+    }
+  });
+</script>""")
+    before = await teams_bridge._counts(browser, ["plan-3.pdf"])
+    where = await teams_bridge._drop(browser, [str(pdf)], before)
+    assert where.startswith("div") and "plan-3.pdf" in await browser.inner_text("#tray")
+    assert (await browser.inner_text("#tray")).count("plan-3.pdf") == 1, "dropped once, not at every level"

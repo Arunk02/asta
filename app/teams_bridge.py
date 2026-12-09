@@ -2030,22 +2030,56 @@ _ATTACH_SEEN_JS = """
 #: is involved, so it works whatever picker Teams uses (9 Dec: its "Upload from
 #: this device" opened no chooser Playwright could see).
 _DROP_JS = """
-async (items) => {
+async ([items, level]) => {
+  // Where a drop may land, nearest first: the editor, its containers, then the
+  // chat pane. Teams listens on one of them; which one is not ours to know.
   const box = document.querySelector('[data-tid="ckeditor"] [contenteditable="true"]')
            || document.querySelector('[contenteditable="true"][role="textbox"]')
            || document.querySelector('[contenteditable="true"]');
-  if (!box) return false;
+  if (!box) return null;
+  const targets = [box];
+  let up = box.parentElement;
+  for (let i = 0; i < 6 && up; i++, up = up.parentElement) targets.push(up);
+  for (const sel of ['[data-tid="message-pane-list-viewport"]', '[data-tid*="chat-pane"]', '[role="main"]']) {
+    const el = document.querySelector(sel);
+    if (el && !targets.includes(el)) targets.push(el);
+  }
+  const target = targets[level];
+  if (!target) return null;
   const dt = new DataTransfer();
   for (const it of items) {
     const bin = Uint8Array.from(atob(it.b64), c => c.charCodeAt(0));
     dt.items.add(new File([bin], it.name, {type: it.type || 'application/octet-stream'}));
   }
+  const r = target.getBoundingClientRect();
+  const at = {clientX: r.left + r.width / 2, clientY: r.top + r.height / 2};
   for (const type of ['dragenter', 'dragover', 'drop']) {
-    box.dispatchEvent(new DragEvent(type, {bubbles: true, cancelable: true, dataTransfer: dt}));
+    target.dispatchEvent(new DragEvent(type, {bubbles: true, cancelable: true, composed: true,
+                                              dataTransfer: dt, ...at}));
   }
-  return true;
+  return (target.tagName.toLowerCase() + ' ' + (target.getAttribute('data-tid') || '')).trim();
 }
 """
+
+#: How many places a drop is tried (the editor, six containers, three panes).
+DROP_TARGETS = 10
+
+#: What the composer shows after a drop: its controls' data-tid and any dialog
+#: or alert line. Labels only — never message text.
+_COMPOSER_SEEN_JS = """
+() => {
+  const box = document.querySelector('[data-tid="ckeditor"]');
+  let root = box;
+  for (let i = 0; i < 5 && root && root.parentElement; i++) root = root.parentElement;
+  const tids = root ? [...new Set(Array.from(root.querySelectorAll('[data-tid]'))
+      .map(e => e.getAttribute('data-tid')))].slice(0, 30) : [];
+  const dialogs = Array.from(document.querySelectorAll('[role="dialog"], [role="alertdialog"], [role="alert"]'))
+      .map(e => (e.getAttribute('aria-label') || (e.innerText || '').split('\\n')[0] || '').slice(0, 100))
+      .filter(Boolean).slice(0, 5);
+  return 'composer: ' + tids.join(' | ') + ' ;; dialogs: ' + dialogs.join(' | ');
+}
+"""
+
 
 #: Teams' upload may call the File System Access picker, which Playwright cannot
 #: see. Swapped, for this page, for a plain file input — whose chooser it can.
@@ -2072,31 +2106,57 @@ _PICKER_SHIM_JS = """
 """
 
 
-async def _uploaded(page, names: list[str], seconds: float) -> bool:
-    """Every file named in the composer, nothing still uploading."""
+_COUNT_JS = """(names) => {
+    const t = document.body.innerText || '';
+    return names.map(n => t.split(n).length - 1);
+}"""
+
+
+async def _counts(page, names: list[str]) -> list[int]:
+    """How often each name shows on the page now."""
+    try:
+        return list(await page.evaluate(_COUNT_JS, names))
+    except Exception:                                          # noqa: BLE001
+        return [0] * len(names)
+
+
+async def _uploaded(page, names: list[str], seconds: float,
+                    before: list[int] | None = None) -> bool:
+    """Every file named once MORE than before, nothing still uploading.
+
+    More than before, not merely present: a name already in the chat (the same
+    file sent earlier) passed the old check at once, and the message went with
+    no file (9 Dec)."""
+    before = before or [0] * len(names)
     deadline = time.time() + seconds
     while time.time() < deadline:
-        state = await page.evaluate(
-            """(names) => {
-                const t = document.body.innerText || '';
-                const busy = document.querySelector('[role="progressbar"]');
-                return {all: names.every(n => t.includes(n)), busy: !!busy};
-            }""", names)
-        if state["all"] and not state["busy"]:
+        now = await _counts(page, names)
+        busy = False
+        with contextlib.suppress(Exception):
+            busy = bool(await page.evaluate("() => !!document.querySelector('[role=\"progressbar\"]')"))
+        if all(n > b for n, b in zip(now, before)) and not busy:
             return True
         await asyncio.sleep(1.0)
     return False
 
 
-async def _drop(page, files: list[str]) -> bool:
+async def _drop(page, files: list[str], before: list[int]) -> str:
+    """Drop the files where Teams takes them. The place that worked, or ''."""
     import base64
     import mimetypes
-    items = [{"name": Path(f).name, "type": mimetypes.guess_type(f)[0] or "",
-              "b64": base64.b64encode(Path(f).read_bytes()).decode()} for f in files]
-    try:
-        return bool(await page.evaluate(_DROP_JS, items))
-    except Exception:                                          # noqa: BLE001
-        return False
+    names = [Path(f).name for f in files]
+    items = [{"name": n, "type": mimetypes.guess_type(f)[0] or "",
+              "b64": base64.b64encode(Path(f).read_bytes()).decode()} for n, f in zip(names, files)]
+    for level in range(DROP_TARGETS):
+        try:
+            where = await page.evaluate(_DROP_JS, [items, level])
+        except Exception:                                      # noqa: BLE001
+            return ""
+        if where is None:
+            return ""
+        if await _uploaded(page, names, 4, before):
+            return where
+    return ""
 
 
 async def _attach(page, files: list[str]) -> None:
@@ -2105,11 +2165,17 @@ async def _attach(page, files: list[str]) -> None:
     Raises before anything is sent: a message that goes without the file it
     talks about is worse than one held back."""
     names = [Path(f).name for f in files]
+    before = await _counts(page, names)
     # Dropping first: no picker to miss. A drop Teams ignores leaves nothing in
     # the box, and the attach menu below is tried as before.
-    if await _drop(page, files) and await _uploaded(page, names, 20):
-        store.record_outcome("teams", "attached", detail=f"dropped {len(names)} file(s)")
+    where = await _drop(page, files, before)
+    if where and await _uploaded(page, names, 60, before):
+        store.record_outcome("teams", "attached", detail=f"dropped {len(names)} file(s) on {where}")
         return
+    seen = ""
+    with contextlib.suppress(Exception):
+        seen = await page.evaluate(_COMPOSER_SEEN_JS)
+    store.record_outcome("teams", "drop_ignored", detail=seen[:1500])
     with contextlib.suppress(Exception):
         await page.evaluate(_PICKER_SHIM_JS)
     chosen = False
@@ -2139,7 +2205,7 @@ async def _attach(page, files: list[str]) -> None:
             store.record_outcome("teams", "attach_failed", detail=f"saw: {seen}"[:1500])
             raise RuntimeError(f"could not attach {', '.join(names)} — {why}. Nothing was sent.")
         await inp.set_input_files(files)
-    if await _uploaded(page, names, 90):
+    if await _uploaded(page, names, 90, before):
         store.record_outcome("teams", "attached", detail=f"chose {len(names)} file(s)")
         return
     raise RuntimeError(f"{', '.join(names)} did not finish uploading in 90 s — nothing was sent")

@@ -311,12 +311,29 @@ def _permission_hint(out: str, app: str) -> str:
 
 
 async def _answers(app: str) -> bool:
-    """The app answers (opening it first, if closed). Its own seam. Any reply —
-    even "I don't understand that" — is an answer; only a time-out or "not
-    running" (-1712, -609, -600, -903) means it is still starting."""
-    code, out = await osascript(f'with timeout of 8 seconds\ntell application "{app}" '
-                                f'to get version\nend timeout', timeout=12)
+    """The running app answers. Its own seam. Any reply — even "I don't
+    understand that" — is an answer; only a time-out or "not running" (-1712,
+    -609, -600, -903) means it is still starting. Not `version`: AppleScript
+    reads that from the app's bundle without asking the app (9 Dec: it said
+    ready while Spotify hung)."""
+    code, out = await osascript(_READY.format(app=app), timeout=12)
     return answered(code, out)
+
+
+_READY = 'with timeout of 8 seconds\ntell application "{app}" to count windows\nend timeout'
+
+
+async def _start_if_closed(app: str, path: Path | None) -> None:
+    """Open a closed app the way the Dock does. Its own seam. A tell to a closed
+    app also opens it, but Spotify opened that way hung for good (9 Dec, twice:
+    no helper processes, 0% CPU), where `open -a` had it up in ~80 s."""
+    from . import app_control
+    if path is None or await app_control._running(app) is not False:
+        return
+    proc = await asyncio.create_subprocess_exec(
+        "open", "-g", "-a", str(path), stdin=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+    await asyncio.wait_for(proc.wait(), 20)
 
 
 def answered(code: int, out: str) -> bool:
@@ -329,15 +346,19 @@ def answered(code: int, out: str) -> bool:
 WAKE_SECONDS = 150
 
 
-async def awake(app: str) -> str:
+async def awake(app: str, path: Path | None = None) -> str:
     """Start the app if it is closed and wait until it answers. "" when it does;
     otherwise the line for him.
 
     9 Dec: Spotify, reopened right after a close, took ~100 s to answer while it
     applied an update; every script hit its 25-60 s limit and Asta gave up with
-    "timed out" twice. A tell to a closed app opens it, so asking its version
-    both starts it and says when it is ready."""
+    "timed out" twice. A closed app is opened first, then asked until it
+    answers."""
     deadline = time.monotonic() + WAKE_SECONDS
+    try:
+        await _start_if_closed(app, path)
+    except Exception:                                          # noqa: BLE001
+        pass
     while True:
         if await _answers(app):
             return ""
@@ -378,7 +399,7 @@ async def do(app_name: str, goal: str, *, context: str = "", confirmed: bool = F
     if _APP_HINTS.get(app.lower()):
         brief += "\n\n" + _APP_HINTS[app.lower()]
     # Wake the app while the plan is written: a closed app opens in the meantime.
-    waking = asyncio.create_task(awake(app))
+    waking = asyncio.create_task(awake(app, path))
     try:
         plan = await _ask_model(brief)
     except Exception as exc:                                   # noqa: BLE001

@@ -184,6 +184,10 @@ def _no_machine_side_effects(monkeypatch):
         return True
     monkeypatch.setattr(_app_tasks, "_answers", _answers)
 
+    async def _start_if_closed(app, path):
+        return None
+    monkeypatch.setattr(_app_tasks, "_start_if_closed", _start_if_closed)
+
     async def _classic_outlook():
         return False
     monkeypatch.setattr(_app_tasks, "new_outlook", _classic_outlook)

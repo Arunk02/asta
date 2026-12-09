@@ -314,3 +314,47 @@ def test_important_mail_in_the_new_outlook_is_named_not_scripted(monkeypatch):
     assert out.startswith("🖥 Microsoft Outlook is open. The important mail right now")
     assert "- Prod incident on example-service (from Alex Example)" in out
     assert "doesn't let me open a message myself" in out
+
+
+def test_a_closed_app_is_opened_by_the_dock_s_way_then_asked(monkeypatch):
+    from app import app_tasks
+    steps = []
+
+    async def start(app, path):
+        steps.append(("open", app, str(path)))
+
+    async def ans(app):
+        steps.append(("ask", app))
+        return True
+    monkeypatch.setattr(app_tasks, "_start_if_closed", start)
+    monkeypatch.setattr(app_tasks, "_answers", ans)
+    assert asyncio.run(app_tasks.awake("Spotify", Path("/Applications/Spotify.app"))) == ""
+    assert steps == [("open", "Spotify", "/Applications/Spotify.app"), ("ask", "Spotify")]
+
+
+def test_readiness_is_asked_of_the_app_not_read_from_its_bundle():
+    assert "count windows" in app_tasks._READY and "version" not in app_tasks._READY
+
+
+def test_the_brain_is_told_intellij_already_opened_the_project(monkeypatch):
+    from app import main
+    started = []
+
+    async def opened(goal, context=""):
+        return "🧠 Opened example-service in IntelliJ."
+    monkeypatch.setattr(apps, "enabled", lambda: True)
+    monkeypatch.setattr(app_tasks, "in_intellij", opened)
+    monkeypatch.setattr(main, "_start_turn", lambda conv, text, sink, channel: started.append(text))
+
+    class Sink:
+        sent: list = []
+
+        async def send(self, payload):
+            self.sent.append(payload)
+    conv = store.create_conversation(model="claude_cli", workspace=None)
+    sink = Sink()
+    asyncio.run(main._dispatch(conv, "open example-service in intellij and explain what it does",
+                               sink, "web"))
+    assert {"type": "note", "text": "🧠 Opened example-service in IntelliJ."} in sink.sent
+    assert len(started) == 1 and started[0].startswith("open example-service in intellij")
+    assert "Already done by Asta, before this turn: 🧠 Opened example-service in IntelliJ." in started[0]

@@ -195,6 +195,16 @@ class Taken:
                     "nothing is shown):\n" + cmds)
         return ""
 
+    def brief(self) -> str:
+        """For the brain: what Asta already did with the credentials in this message."""
+        parts = []
+        if self.saved:
+            parts.append("already saved to the Keychain as " + ", ".join(self.saved)
+                         + " — pass the ⟨secret:…⟩ placeholder to a tool to use it")
+        if self.lost:
+            parts.append("removed but not stored: " + ", ".join(self.lost))
+        return "[Asta: credentials in this message were " + "; ".join(parts) + ". Never ask for or show the value.]"
+
 
 def take(text: str) -> Taken:
     """Store every credential in `text` and give the text back with placeholders."""

@@ -113,6 +113,7 @@ def test_his_message_is_cleaned_before_dispatch_goes_on(monkeypatch):
     conv = store.create_conversation(model="test", workspace=None)
     asyncio.run(main._dispatch(conv, f"use this client secret: {SECRET} for the QA token", sink, "web"))
     assert SECRET not in seen["text"] and "⟨secret:posted/client_secret⟩" in seen["text"]
+    assert "already saved to the Keychain as posted/client_secret" in seen["text"]
     assert SECRET not in str(sink.sent) and "Keychain" in str(sink.sent)
     assert secrets_in.posted("client_secret") == SECRET
 

@@ -115,8 +115,16 @@ def secret_key(col: Path, env: str, name: str) -> str:
 
 def _secret(key: str) -> str:
     """One secret from the Keychain. Its own seam: tests never reach it."""
-    from . import keychain
-    return keychain.get(key) if keychain.enabled() else ""
+    return keychain_secret(key)
+
+
+def keychain_secret(key: str) -> str:
+    from . import keychain, secrets_in
+    if not keychain.enabled():
+        return ""
+    # His own slot first; else what he posted under that name (clientSecret ->
+    # posted/client_secret), so "here is the client secret" is enough.
+    return keychain.get(key) or secrets_in.posted(key.rsplit("/", 1)[-1])
 
 
 def private_env(env_text: str, secrets: dict[str, str], folder: Path) -> Path:

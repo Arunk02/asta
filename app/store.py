@@ -532,6 +532,10 @@ def stale_undigested_conversations(idle_seconds: float = 1800) -> list[dict]:
 # --- UI messages -------------------------------------------------------------
 
 def add_ui_message(conv_id: str, role: str, content: str, meta: dict | None = None) -> int:
+    # No credential is ever kept in a chat (11 Dec). _dispatch already moved his
+    # to the Keychain; this is the backstop for every other writer.
+    from . import secrets_in
+    content = secrets_in.mask(content)
     with _connect() as conn:
         row = conn.execute(
             "INSERT INTO ui_messages (conv_id, role, content, meta, created_at) VALUES (?,?,?,?,?)",

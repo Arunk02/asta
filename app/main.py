@@ -704,9 +704,17 @@ async def api_invoke(body: dict, request: Request):
     try:
         if capabilities.READ_ONLY_TURN.get() and name not in capabilities.SIDE_READS | {'load_skill'}:
             raise HTTPException(403, f"{name} is unavailable in a read-only turn")
+        # ⟨secret:…⟩ becomes the value only inside the tool, and only for his
+        # own credentials; what comes back carries the placeholder again and
+        # no credential the tool read (a colleague's post, a config file).
+        from . import secrets_in
+        used: dict[str, str] = {}
+        if _token_ok(request):
+            args = secrets_in.resolve(args, used)
         result = cap.fn(**args)
         if inspect.isawaitable(result):
             result = await result
+        result = secrets_in.unresolve(result, used)
     except TypeError as exc:
         raise HTTPException(400, f"bad arguments for {name}: {exc}")
     except ValueError as exc:
@@ -4490,6 +4498,16 @@ async def _dispatch(conv: dict, user_text: str, sink, channel: str = "web",
     request/response channel knows whether there's anything to wait for."""
     from . import answers
     cid = conv["id"]
+    # A credential in his message goes to the Keychain before anything below
+    # can store it, queue it or hand it to a brain (11 Dec: "never store this in
+    # chat sessions"). From here on the text carries ⟨secret:posted/…⟩.
+    from . import secrets_in
+    taken = secrets_in.take(user_text or "")
+    if taken.saved or taken.lost:
+        user_text = taken.text
+        store.record_outcome("secrets", "taken", subject=cid,
+                             detail=", ".join(taken.saved + taken.lost))
+        await sink.send({"type": "note", "text": taken.note()})
     preferred = _preferred_model()
     if preferred:
         conv["model"] = _channel_model(conv)

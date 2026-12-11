@@ -177,6 +177,11 @@ def _no_machine_side_effects(monkeypatch):
         raise AssertionError("a test reached the real bru")
     monkeypatch.setattr(_bruno, "_bru", _no_bru)
     monkeypatch.setattr(_bruno, "_secret", lambda key: "")
+    # Posted credentials: a Keychain in memory, never his.
+    from app import secrets_in as _secrets_in
+    _vault: dict[str, str] = {}
+    monkeypatch.setattr(_secrets_in, "_put", lambda n, v: _vault.__setitem__(n, v) is None)
+    monkeypatch.setattr(_secrets_in, "_get", lambda n: _vault.get(n, ""))
     # Waking an app opens it on this Mac: every app answers at once in a test.
     from app import app_tasks as _app_tasks
 

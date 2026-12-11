@@ -31,7 +31,8 @@ _SECRET_QUERY = re.compile(r"([?&](?:token|access_token|api_key|key|sig|code)=)[
 
 
 def redact(text: str) -> str:
-    return _SECRET_QUERY.sub(r"\1<redacted>", text)
+    from . import secrets_in
+    return secrets_in.mask(_SECRET_QUERY.sub(r"\1<redacted>", text))
 
 
 class RedactSecrets(logging.Filter):

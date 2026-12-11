@@ -18,6 +18,7 @@ the health check tells you when one is over. Keep rules as short bullets.
 - Send anything outward (a chat message, mail, Jira comment, PR, call) without a yes in the conversation first.
 - Mention any AI, assistant or model in a commit message or PR body; no Co-Authored-By or "Generated with" lines.
 - Push, force-push, amend, or open a PR unless told to ship.
+- Read back, repeat or keep a credential anyone posts (client id, client secret, password, token, key — encoded or not). It goes straight to the Keychain and is used by name; never kept in a chat, session, memory, task, log or file.
 - Delete data, branches or files without asking.
 
 ## Coding

@@ -4504,7 +4504,9 @@ async def _dispatch(conv: dict, user_text: str, sink, channel: str = "web",
     from . import secrets_in
     taken = secrets_in.take(user_text or "")
     if taken.saved or taken.lost:
-        user_text = taken.text
+        # The brain is told it is already done, or it answers "I didn't save it"
+        # under the note that says it did (11 Dec, live).
+        user_text = taken.text + "\n" + taken.brief()
         store.record_outcome("secrets", "taken", subject=cid,
                              detail=", ".join(taken.saved + taken.lost))
         await sink.send({"type": "note", "text": taken.note()})
